@@ -7,10 +7,11 @@ e' il task B della roadmap: per ora la UI fa polling.
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import replace
 
-from . import companies, emailgen
+from . import companies, dedupe, emailgen
 from .db import connect
-from .sources import REGISTRY, Target
+from .sources import REGISTRY, Person, Target
 
 ACTIVE = ("pending", "running")
 STATUS_LABEL = {
@@ -95,6 +96,7 @@ def run_job(job_id: int) -> None:
     errors: list[str] = []
     ok_sources = 0
     found = 0
+    raw: list[Person] = []  # risultati grezzi di tutte le fonti: in DB va la versione deduplicata
     names = job["sources"].split(",")
     for name in names:
         if _cancel_requested(job_id):
@@ -106,14 +108,8 @@ def run_job(job_id: int) -> None:
             errors.append(f"{name}: {type(e).__name__}: {e}")
             continue
         ok_sources += 1
-        found += len(people)
-        with connect() as c:
-            c.executemany(
-                "INSERT INTO job_people (job_id, first, last, role, source, url, confidence, email)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                [(job_id, p.first, p.last, p.role, p.source or name, p.url, p.confidence, p.email)
-                 for p in people])
-            c.execute("UPDATE jobs SET found=? WHERE id=?", (found, job_id))
+        raw += [p if p.source else replace(p, source=name) for p in people]
+        found = _store_people(job_id, raw)
     status = "done" if ok_sources else "failed"
     if ok_sources:
         infer_email_pattern(job_id, company["id"], target.options.get("pattern_hint"))
@@ -138,6 +134,19 @@ def infer_email_pattern(job_id: int, company_id: int, hint: str | None = None) -
     with connect() as c:
         c.execute("UPDATE jobs SET pattern_note=? WHERE id=?", (note, job_id))
     return note
+
+
+def _store_people(job_id: int, raw: list[Person]) -> int:
+    """Sostituisce le persone del job con la versione deduplicata di `raw`; ritorna quante sono."""
+    merged = dedupe.merge(raw)
+    with connect() as c:
+        c.execute("DELETE FROM job_people WHERE job_id=?", (job_id,))
+        c.executemany(
+            "INSERT INTO job_people (job_id, first, last, role, source, url, confidence, email)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [(job_id, p.first, p.last, p.role, p.source, p.url, p.confidence, p.email) for p in merged])
+        c.execute("UPDATE jobs SET found=? WHERE id=?", (len(merged), job_id))
+    return len(merged)
 
 
 def _finish(job_id: int, status: str, error: str = "", found: int | None = None) -> None:

@@ -2,10 +2,11 @@
 <form hx-post="/emails" hx-target="#emails">
   <input type="hidden" name="domain" value="{{ domain }}">
   <table>
-    <tr><th></th><th>Nome</th><th>Ruolo</th><th>Fonte</th></tr>
+    <tr><th></th><th>Nome</th><th>Ruolo</th><th>Fonti</th><th>Confidenza</th></tr>
     {% for p in people %}
     <tr><td><input type="checkbox" name="names" value="{{ p.first }}|{{ p.last }}" checked></td>
-        <td>{{ p.first }} {{ p.last }}</td><td>{{ p.role }}</td><td>{{ p.source }}</td></tr>
+        <td>{{ p.first }} {{ p.last }}</td><td>{{ p.role }}</td><td>{{ p.source.replace(',', ', ') }}</td>
+        <td>{{ (p.confidence * 100)|round|int }}%</td></tr>
     {% endfor %}
   </table>
   <fieldset><legend>Formati email</legend>

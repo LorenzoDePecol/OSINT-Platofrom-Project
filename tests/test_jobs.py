@@ -94,3 +94,19 @@ def test_delete_company_cascades(company):
     jobs.run_job(jid)
     companies.delete_company(company)
     assert jobs.get_job(jid) is None
+
+
+def test_people_are_deduplicated_across_sources(company, monkeypatch):
+    class Other:
+        name, label = "other", "Other"
+
+        def search(self, target):
+            return [Person("Rossi", "Mario", "CEO", confidence=0.5), Person("Nuovo", "Collega")]
+
+    monkeypatch.setitem(REGISTRY, "other", Other())
+    jid = jobs.create_job(company, ["demo", "other"])
+    jobs.run_job(jid)
+    people = {f"{p['first']} {p['last']}": p for p in jobs.job_people(jid)}
+    assert jobs.get_job(jid)["found"] == 6 and len(people) == 6     # 5 demo + 1 nuovo
+    assert people["Mario Rossi"]["source"] == "demo,other"          # source vuota -> nome della fonte
+    assert people["Mario Rossi"]["confidence"] == 0.99
