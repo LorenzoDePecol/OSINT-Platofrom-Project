@@ -47,14 +47,31 @@ def test_detail_edit_delete():
     assert client.get(f"/companies/{cid}").status_code == 404
 
 
-def test_search_requires_authorized_profile():
+def test_job_requires_authorized_profile():
     cid = _create(authorized=False).headers["HX-Redirect"].rsplit("/", 1)[1]
-    assert client.post(f"/companies/{cid}/search", data={"sources": ["demo"]}).status_code == 403
+    assert client.post(f"/companies/{cid}/jobs", data={"sources": ["demo"]}).status_code == 403
 
 
-def test_search_and_emails():
+def test_job_invalid_sources():
     cid = _create().headers["HX-Redirect"].rsplit("/", 1)[1]
-    r = client.post(f"/companies/{cid}/search", data={"sources": ["demo"]})
-    assert r.status_code == 200 and "Rossi" in r.text
+    assert client.post(f"/companies/{cid}/jobs", data={"sources": ["x"]}).status_code == 400
+    assert client.post(f"/companies/{cid}/jobs").status_code == 400
+
+
+def test_job_flow_in_app():
+    cid = _create().headers["HX-Redirect"].rsplit("/", 1)[1]
+    r = client.post(f"/companies/{cid}/jobs", data={"sources": ["demo"]})
+    jid = r.headers["HX-Redirect"].rsplit("/", 1)[1]  # il job e' gia' finito (BackgroundTasks)
+    page = client.get(f"/jobs/{jid}").text
+    assert "completato" in page and "Rossi" in page and "hx-trigger" not in page
+    assert f"/jobs/{jid}" in client.get(f"/companies/{cid}").text  # storico
+    r = client.post(f"/jobs/{jid}/rerun", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] != f"/jobs/{jid}"
+    r = client.post(f"/jobs/{jid}/cancel", follow_redirects=False)  # gia' terminato: nessun errore
+    assert r.status_code == 303
+    assert client.get("/jobs/999").status_code == 404
+
+
+def test_emails():
     r = client.post("/emails", data={"domain": "a.it", "names": ["Mario|Rossi"], "formats": ["first.last"]})
     assert "mario.rossi@a.it" in r.text
