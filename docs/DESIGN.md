@@ -220,6 +220,9 @@ Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: 
 | `OSINT_SMTP_MAX` / `OSINT_SMTP_DELAY` / `OSINT_SMTP_TIMEOUT` | 50 / 1 / 10 | probe SMTP |
 | `OSINT_SMTP_HELO` / `OSINT_SMTP_FROM` | FQDN / `<>` | identita' annunciata nel probe |
 | `GITHUB_TOKEN` / `HUNTER_API_KEY` | - | alternative alle chiavi da Impostazioni |
+| `OSINT_FILEDORKS_MAX_QUERIES` / `_PER_CATEGORY` | tutte o 3 / 8 | query e risultati per categoria della fonte file dork |
+| `OSINT_INTERNETDB_MAX_IPS` / `OSINT_BUCKETS_MAX` / `OSINT_GHSECRETS_MAX_QUERIES` | 15 / 40 / 6 | limiti delle fonti InternetDB, storage cloud, segreti GitHub |
+| `HIBP_API_KEY` | - | alternativa alla chiave da Impostazioni |
 | `OSINT_NER` / `OSINT_NER_MODEL` | 1 / `it_core_news_sm` | NER locale facoltativo: `0` lo disattiva; modello spaCy |
 | `OSINT_SEARXNG_URL` / `OSINT_SEARXNG_DELAY` | in Docker `http://searxng:8080` / 3 | istanza SearXNG, pausa tra le query |
 | `OSINT_SEARXNG_ENGINES` | `google cse,yahoo,bing,duckduckgo` | motori a monte interrogati da SearXNG |
@@ -522,4 +525,47 @@ difensivo.
 - Test: `tests/test_report.py` (aggregazione, livello, contromisure, minimizzazione, escape, registro, assenza di rete).
 
 Per aggiungere una contromisura: voce in `RECOMMENDATIONS` e, se e' un nuovo tipo, la sua sezione in `SECTIONS`.
+
+
+---
+# Aggiornamento v15: nuove fonti, confidenza calibrata, eliminazione multipla
+
+## Nuove fonti
+Tutte restituiscono informazioni (`Finding`), non persone, e non salvano dati personali.
+
+| Fonte | Gruppo | Cosa fa | Note |
+|---|---|---|---|
+| `filedorks` | passiva | dork `site:dominio ext:sql / env / bak...`, `intitle:"index of"`, log, documenti "riservati", paste, documenti dell'azienda su altri siti | Nessun file scaricato; gravita' dalla classificazione dell'URL, non dalla query; dagli URL si tolgono query string e frammento. `OSINT_FILEDORKS_MAX_QUERIES`, `OSINT_FILEDORKS_PER_CATEGORY` |
+| `internetdb` | passiva | porte e CVE potenziali degli IP (dominio, www, MX, nomi comuni) da Shodan InternetDB | Senza chiave, uso non commerciale. Solo IP pubblici. `OSINT_INTERNETDB_MAX_IPS` |
+| `rdap` | passiva | registrar, date, scadenza, blocco di trasferimento; rete e blocco IP dell'hosting | `rdap.org` inoltra al registro giusto. Il titolare non viene letto |
+| `webhygiene` | attiva | HSTS, CSP, X-Content-Type-Options, Referrer-Policy, anti-clickjacking, flag dei cookie, redirect HTTP->HTTPS, `security.txt` | 3 richieste GET come un browser |
+| `github_secrets` | passiva | ricerca di codice GitHub: `".dominio" filename:.env`, `.pem`, `credentials`... | Serve il token GitHub. Non legge i file; la gravita' scende di un livello per repository di terzi. `OSINT_GHSECRETS_MAX_QUERIES` |
+| `buckets` | attiva | bucket S3 / Google Cloud Storage e account Azure Blob con nomi `acme`, `acme-backup`, `acme-dev`... | Contatta i provider, che registrano le richieste. Solo codice HTTP, nessun oggetto scaricato. `OSINT_BUCKETS_MAX` |
+| `hibp` | passiva | indirizzi del dominio presenti in violazioni note | Chiave HIBP con ricerca per dominio e dominio **verificato** nel pannello HIBP; si salvano solo i numeri |
+
+Nel report: nuove sezioni (file esposti, servizi esposti, storage cloud, violazioni, dominio e rete, sicurezza
+del sito) e le relative contromisure. `github_secrets` e `hibp` richiedono la chiave: senza, restano non
+selezionabili e fuori dal preset "Senza chiavi".
+
+## Confidenza delle persone (`app/scoring.py`)
+Problema: i punteggi grezzi delle fonti erano numeri scelti a mano (un profilo LinkedIn indicizzato valeva 0.4 o
+0.6) e il noisy-or contava come conferme indipendenti fonti che leggono lo stesso contenuto.
+- **Cosa misura**: la probabilita' che la persona esista e sia (o sia stata) collegata all'azienda, non che oggi
+  ci lavori.
+- **Calibrazione per tipo di prova**: tabella `CALIBRATION` (es. profilo con l'azienda nel titolo 0.80, solo
+  nell'anteprima 0.62; nome e ruolo nella pagina team 0.88; nome dedotto da un'email 0.40), ognuna col motivo.
+- **Famiglie indipendenti**: sito aziendale + Wayback + Common Crawl contano una volta (la prova migliore);
+  dork + email pubbliche passano dallo stesso motore. Tra famiglie diverse: noisy-or.
+- **Tetto 0.97**, livello alta (>= 80%) / media (>= 55%) / bassa; la tabella mostra livello, percentuale e
+  "perche'" (motivi salvati in `job_people.reasons`).
+- I punteggi grezzi nelle fonti non cambiano: la calibrazione e' tutta in un posto, da rivedere quando si
+  hanno dati reali (la tabella e' una stima ragionata, non una misura statistica).
+
+## Eliminazione di job e profili
+- Dashboard: caselle di selezione + "Elimina i N selezionati" (con "Seleziona tutti"); stesso schema nello
+  storico job del profilo. Restano le eliminazioni singole.
+- I job **in corso o bloccati** non si eliminano di default (messaggio con il numero dei saltati); con la casella
+  "anche in corso" vengono annullati e poi eliminati (`retention.delete_job(force=True)`,
+  `retention.delete_company(force=True)`). Cosi' un job rimasto bloccato non impedisce piu' di fare ordine.
+- Ogni eliminazione resta nel registro delle attivita' e svuota i dati con `secure_delete`.
 

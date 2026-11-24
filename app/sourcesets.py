@@ -21,8 +21,11 @@ SOURCE_GROUP = {"dorks": "passive", "public_emails": "passive", "github": "passi
                 "wayback": "passive", "commoncrawl": "passive",
                 "dns_mail": "passive",  # solo DNS pubblico, nessuna richiesta ai server web
                 "typosquat": "passive", "subdomains": "passive",
+                "filedorks": "passive", "internetdb": "passive", "rdap": "passive", "github_secrets": "passive",
+                "hibp": "passive",
+                "webhygiene": "active", "buckets": "active",  # contattano il sito o i provider cloud
                 "website": "active", "documents": "active", "demo": "test"}
-REQUIRED_KEY = {"hunter": "hunter"}  # fonte -> chiave in apikeys senza la quale la fonte non funziona
+REQUIRED_KEY = {"hunter": "hunter", "github_secrets": "github", "hibp": "hibp"}  # fonte -> chiave in apikeys senza la quale la fonte non funziona
 PRESET_PREFIX = "preset."
 MAX_PRESETS = 20
 MAX_NAME = 40

@@ -4,6 +4,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from html import escape
 from pathlib import Path
+from urllib.parse import urlencode
 
 from fastapi import BackgroundTasks, FastAPI, Form, HTTPException, Request
 from fastapi.responses import (
@@ -28,6 +29,7 @@ from . import (
     ner,
     report,
     retention,
+    scoring,
     settings,
     sourcesets,
     validator,
@@ -59,6 +61,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="OSINT Platform", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
+templates.env.filters["conf_level"] = scoring.level
 
 
 def _company_or_404(company_id: int):
@@ -92,7 +95,7 @@ def service_worker():
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
     return templates.TemplateResponse(request, "companies.html",
-                                      {"companies": companies.list_companies(),
+                                      {"companies": companies.list_companies(), "msg": request.query_params.get("msg", ""),
                                        "patterns": list(emailgen.PATTERNS)})
 
 
@@ -123,7 +126,7 @@ def company_detail(request: Request, company_id: int):
     history = jobs.list_jobs(company_id)
     return templates.TemplateResponse(
         request, "company.html",
-        {"c": c, "patterns": list(emailgen.PATTERNS),
+        {"c": c, "patterns": list(emailgen.PATTERNS), "msg": request.query_params.get("msg", ""),
          "jobs": history, "status_label": jobs.STATUS_LABEL,
          "engine_label": _engine_label(engines.active_engine_id()),
          "groups": sourcesets.GROUPS, "sources": sourcesets.available(c["domain"]),
@@ -157,13 +160,46 @@ def edit_company(
 
 
 @app.post("/companies/{company_id}/delete")
-def delete_company(company_id: int):
-    c = _company_or_404(company_id)
-    n_jobs = len(jobs.list_jobs(company_id))
-    companies.delete_company(company_id)
-    retention.checkpoint()
-    audit.log("company_deleted", c, f"con {n_jobs} job")
+def delete_company(company_id: int, force: bool = Form(False)):
+    _company_or_404(company_id)
+    try:
+        retention.delete_company(company_id, force=force)
+    except retention.RetentionError as e:
+        return _error(str(e), 409)
     return RedirectResponse("/", status_code=303)
+
+
+def _done(url: str, deleted: int, skipped: int) -> RedirectResponse:
+    msg = f"Eliminati: {deleted}" + (f". Non eliminati (job in corso, annullali prima): {skipped}" if skipped else "")
+    return RedirectResponse(f"{url}?{urlencode({'msg': msg})}", status_code=303)
+
+
+@app.post("/companies/delete")
+def delete_companies(company_ids: list[int] = Form(default=[]), force: bool = Form(False)):
+    """Eliminazione multipla dalla dashboard. Con `force` anche i profili con job in corso (vengono annullati)."""
+    deleted = skipped = 0
+    for cid in company_ids:
+        try:
+            deleted += retention.delete_company(cid, force=force)
+        except retention.RetentionError:
+            skipped += 1
+    return _done("/", deleted, skipped)
+
+
+@app.post("/companies/{company_id}/jobs/delete")
+def delete_jobs(company_id: int, job_ids: list[int] = Form(default=[]), force: bool = Form(False)):
+    """Eliminazione multipla dallo storico di un profilo; solo job di quel profilo."""
+    _company_or_404(company_id)
+    own = {j["id"] for j in jobs.list_jobs(company_id)}
+    deleted = skipped = 0
+    for jid in job_ids:
+        if jid not in own:
+            continue
+        try:
+            deleted += retention.delete_job(jid, force=force)
+        except retention.RetentionError:
+            skipped += 1
+    return _done(f"/companies/{company_id}", deleted, skipped)
 
 
 @app.post("/companies/{company_id}/data/delete")
@@ -303,10 +339,10 @@ def cancel_job(job_id: int):
 
 
 @app.post("/jobs/{job_id}/delete")
-def delete_job(job_id: int):
+def delete_job(job_id: int, force: bool = Form(False)):
     job = _job_or_404(job_id)
     try:
-        retention.delete_job(job_id)
+        retention.delete_job(job_id, force=force)
     except retention.RetentionError as e:
         return _error(str(e), 409)
     return RedirectResponse(f"/companies/{job['company_id']}", status_code=303)

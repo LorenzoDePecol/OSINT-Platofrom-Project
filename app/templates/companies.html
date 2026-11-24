@@ -2,11 +2,18 @@
 {% block content %}
 <section>
   <h2>Profili azienda</h2>
+  {% if msg %}<p class="ok" role="status">{{ msg }}</p>{% endif %}
   {% if companies %}
+  <form method="post" action="/companies/delete" x-data="{ n: 0 }"
+        @change="n = $root.querySelectorAll('input[name=company_ids]:checked').length"
+        onsubmit="return confirm('Eliminare i profili selezionati con tutti i loro job, persone ed email? Non si può annullare.')">
   <table>
-    <tr><th>Azienda</th><th>Dominio</th><th>Autorizzata</th><th></th></tr>
+    <tr><th><input type="checkbox" title="Seleziona tutti" aria-label="Seleziona tutti i profili"
+                   @change="$root.querySelectorAll('input[name=company_ids]').forEach(i => i.checked = $event.target.checked)"></th>
+        <th>Azienda</th><th>Dominio</th><th>Autorizzata</th><th></th></tr>
     {% for c in companies %}
     <tr>
+      <td><input type="checkbox" name="company_ids" value="{{ c.id }}" aria-label="Seleziona {{ c.name }}"></td>
       <td><a href="/companies/{{ c.id }}">{{ c.name }}</a></td>
       <td>{{ c.domain }}</td>
       <td>{{ "s&igrave;"|safe if c.authorized else "no" }}</td>
@@ -14,6 +21,11 @@
     </tr>
     {% endfor %}
   </table>
+  <p class="row">
+    <button class="danger" :disabled="!n" x-text="n ? 'Elimina i ' + n + ' selezionati' : 'Elimina selezionati'">Elimina selezionati</button>
+    <label class="inline"><input type="checkbox" name="force" value="1"> anche con job in corso (vengono annullati)</label>
+  </p>
+  </form>
   {% else %}
   <p class="muted">Nessun profilo. Creane uno qui sotto per iniziare.</p>
   {% endif %}

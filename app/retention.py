@@ -161,14 +161,18 @@ def checkpoint() -> None:
 
 # ---- cancellazioni manuali -------------------------------------------------------------------------------
 
-def delete_job(job_id: int) -> bool:
+def delete_job(job_id: int, force: bool = False) -> bool:
+    """Elimina un job. Con `force` elimina anche uno ancora attivo (o rimasto bloccato): ne chiede l'annullamento,
+    il thread eventuale smette alla prossima verifica e i suoi ultimi salvataggi non trovano piu' il job."""
     with connect() as c:
         row = c.execute("SELECT j.status, co.id, co.domain FROM jobs j JOIN companies co ON co.id = j.company_id"
                         " WHERE j.id = ?", (job_id,)).fetchone()
         if row is None:
             return False
         if row["status"] in ACTIVE:
-            raise RetentionError("Il job e' in corso: annullalo prima di eliminarlo")
+            if not force:
+                raise RetentionError("Il job e' in corso: annullalo prima di eliminarlo")
+            c.execute("UPDATE jobs SET cancel_requested=1 WHERE id=?", (job_id,))
         people = c.execute("SELECT COUNT(*) FROM job_people WHERE job_id=?", (job_id,)).fetchone()[0]
         c.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
     checkpoint()
@@ -190,3 +194,21 @@ def delete_company_data(company_id: int) -> int:
     checkpoint()
     audit.log("company_data_deleted", co, f"{n} job, {people} persone")
     return n
+
+
+def delete_company(company_id: int, force: bool = False) -> bool:
+    """Elimina il profilo con tutti i job, persone ed email. Con job attivi serve `force` (li annulla)."""
+    with connect() as c:
+        co = c.execute("SELECT id, domain FROM companies WHERE id=?", (company_id,)).fetchone()
+        if co is None:
+            return False
+        active = c.execute(f"SELECT COUNT(*) FROM jobs WHERE company_id=? AND status IN {ACTIVE}",
+                           (company_id,)).fetchone()[0]
+        if active and not force:
+            raise RetentionError("C'e' un job in corso: annullalo prima di eliminare il profilo")
+        n_jobs = c.execute("SELECT COUNT(*) FROM jobs WHERE company_id=?", (company_id,)).fetchone()[0]
+        c.execute("UPDATE jobs SET cancel_requested=1 WHERE company_id=?", (company_id,))
+        c.execute("DELETE FROM companies WHERE id=?", (company_id,))
+    checkpoint()
+    audit.log("company_deleted", co, f"con {n_jobs} job")
+    return True
