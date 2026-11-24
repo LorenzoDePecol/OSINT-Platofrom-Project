@@ -588,7 +588,18 @@ La fonte `subdomains` non dipende piu' da crt.sh soltanto:
 - Test: `tests/test_typosquat_subdomains.py`, con risposte simulate. Cert Spotter senza chiave ha limiti non
   documentati nelle fonti consultate: da provare dal vivo.
 
-## Job in corsie parallele (aggiornamento v16)
+## Ricerca tra le persone trovate (aggiornamento v16)
+Barra di ricerca sopra la tabella dei dipendenti della pagina del job (`app/static/app.js`, `templates/job.html`).
+- Filtra mentre si scrive, **anche durante lo scan**: il campo sta fuori dal contenitore che il server sostituisce a
+  ogni evento e il filtro si riapplica a ogni aggiornamento, quindi il testo cercato non si perde.
+- Cerca in nome, ruolo, area, fonti ed email; piu' parole = devono esserci tutte; maiuscole e accenti ignorati
+  ("nicolo" trova "Nicolo'"); `Esc` svuota. Mostra "N di M persone".
+- "Seleziona tutti" agisce solo sulle righe visibili; le caselle gia' spuntate e poi nascoste dal filtro restano
+  selezionate per la generazione delle email (il contatore lo ricorda).
+- Solo lato browser: nessuna richiesta in piu'. Cache dei file statici rinnovata (`osint-static-v4`).
+- Test: `tests/test_people_search.py` (la logica JS gira con Node, se installato, altrimenti viene saltata).
+
+## Job in corsie parallele (aggiornamento v17)
 Prima le fonti di un job giravano una dopo l'altra: il tempo era la somma dei tempi. Ora girano in **corsie**
 parallele (`jobs.lane_plan`, mappa `sourcesets.LANES`).
 - **Corsia = risorsa condivisa.** Le fonti che colpiscono lo stesso servizio stanno nella stessa corsia, in
@@ -610,7 +621,7 @@ parallele (`jobs.lane_plan`, mappa `sourcesets.LANES`).
 - La pagina del job mostra gia' piu' fonti "in corso" insieme (tabella per fonte, aggiornata in tempo reale).
 
 ---
-# Aggiornamento v17: scarico e anteprima dei file trovati
+# Aggiornamento v18: scarico e anteprima dei file trovati
 
 Le ricerche (file dork, documenti, segreti GitHub) registrano gli **indirizzi** dei file in `job_files`; il
 contenuto non si scarica mai da solo. Nella pagina del job la sezione "File trovati" permette, **file per file o
