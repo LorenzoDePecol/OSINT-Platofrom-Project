@@ -133,20 +133,126 @@ def test_subdomains_source():
     assert by["vpn.acme.it"].severity == "medium"
     assert by["dev.acme.it"].severity == "info" and "non risolve" in by["dev.acme.it"].detail
     assert "www.acme.it" not in by and "shop.acme.it" not in by  # non sensibili: solo nel riepilogo
-    summary = by["6 sottodomini nei certificati pubblici"]
+    summary = by["6 sottodomini trovati da fonti pubbliche"]
     assert set(summary.data["alive"]) == ALIVE and len(summary.data["subdomains"]) == 6
     assert [(p.full_name, p.email) for p in people] == [("Mario Rossi", "mario.rossi@acme.it")]  # info@: niente nome
+
+
+def routed(crt=None, spotter=None, hacker=None):
+    """get() finto: risponde per URL; il valore e' una Resp, un'eccezione o una funzione (scope) -> Resp."""
+    calls = []
+
+    def get(url, params=None, **kw):
+        scope = (params or {}).get("q", "").removeprefix("%.") or (params or {}).get("domain", "")
+        calls.append((url.split("/")[2], scope))
+        which = {"crt.sh": crt, "api.certspotter.com": spotter, "api.hackertarget.com": hacker}[url.split("/")[2]]
+        which = which(scope) if callable(which) else which
+        if isinstance(which, Exception):
+            raise which
+        return which if which is not None else Resp("[]")
+    get.calls = calls
+    return get
 
 
 def test_crtsh_retry_and_errors():
     answers = iter([Resp(status=502), Resp("[]")])
     sleeps = []
     t = Target("Acme", "acme.it")
-    sd.SubdomainsSource(get=lambda *a, **k: next(answers), resolver=alive_lookup, sleep=sleeps.append).search(t)
+    sd.SubdomainsSource(get=routed(crt=lambda s: next(answers)), resolver=alive_lookup,
+                        sleep=sleeps.append).search(t)
     assert sleeps == [5] and "0 sottodomini" in t.findings[-1].title
-    with pytest.raises(SourceError, match="crt.sh ha risposto HTTP 503"):
-        sd.SubdomainsSource(get=lambda *a, **k: Resp(status=503), resolver=alive_lookup,
+    down = Resp(status=503)
+    with pytest.raises(SourceError, match="crt.sh ha risposto HTTP 503"):  # nessuna fonte risponde: il primo errore
+        sd.SubdomainsSource(get=routed(crt=down, spotter=down, hacker=down), resolver=alive_lookup,
                             sleep=lambda s: None).search(Target("Acme", "acme.it"))
+
+
+# ---- piu' fonti con fallback e ricorsione ----------------------------------------------------------------
+
+def crt_rows(*names):
+    return Resp(json.dumps([{"name_value": n} for n in names]))
+
+
+def test_parsers_for_spotter_and_hackertarget():
+    sp = json.dumps([{"id": "7", "dns_names": ["*.vpn.acme.it", "acme.it", "x.altro.it", "bad name.acme.it"]},
+                     {"id": "9", "dns_names": ["a.b.acme.it"]}])
+    assert sd.parse_certspotter(sp, "acme.it") == (["a.b.acme.it", "vpn.acme.it"], "9")
+    assert sd.parse_certspotter("[]", "acme.it") == ([], None)
+    with pytest.raises(SourceError):
+        sd.parse_certspotter("<html>", "acme.it")
+    assert sd.parse_hackertarget("vpn.acme.it,1.2.3.4\nwww.acme.it,5.6.7.8\nacme.it,1.1.1.1", "acme.it") == [
+        "vpn.acme.it", "www.acme.it"]
+    with pytest.raises(SourceError, match="HackerTarget"):
+        sd.parse_hackertarget("API count exceeded - Increase Quota with Membership", "acme.it")
+    with pytest.raises(SourceError):
+        sd.parse_hackertarget("error check your search parameter", "acme.it")
+    assert sd.depth_below("a.b.acme.it", "acme.it") == 2 and sd.depth_below("vpn.acme.it", "acme.it") == 1
+
+
+def test_sources_are_merged_and_one_failure_is_not_fatal():
+    get = routed(crt=crt_rows("vpn.acme.it"),
+                 spotter=Resp(json.dumps([{"dns_names": ["dev.acme.it"]}])),
+                 hacker=Resp("API count exceeded - Increase Quota with Membership"))
+    t = Target("Acme", "acme.it")
+    sd.SubdomainsSource(get=get, resolver=lambda n, r: ["1.2.3.4"] if r == "A" else None,
+                        sleep=lambda s: None).search(t)
+    summary = t.findings[-1]
+    assert summary.data["subdomains"] == ["dev.acme.it", "vpn.acme.it"]
+    assert summary.data["by_source"]["crt.sh"] == 1 and summary.data["unavailable"] == ["HackerTarget"]
+    assert "Fonti non disponibili" in summary.detail
+
+
+def test_recursion_finds_deeper_names_and_respects_limits(monkeypatch):
+    tree = {"acme.it": ["vpn.acme.it", "www.acme.it", "old.acme.it"],
+            "vpn.acme.it": ["gw.vpn.acme.it"], "gw.vpn.acme.it": ["x.gw.vpn.acme.it"]}
+    get = routed(crt=lambda scope: crt_rows(*tree.get(scope, [])))
+    alive = lambda n, r: ["1.2.3.4"] if r == "A" and n != "old.acme.it" else None
+    monkeypatch.setenv("OSINT_SUBDOMAINS_DEPTH", "1")
+    t = Target("Acme", "acme.it")
+    sd.SubdomainsSource(get=get, resolver=alive, sleep=lambda s: None).search(t)
+    summary = t.findings[-1]
+    assert "gw.vpn.acme.it" in summary.data["subdomains"]
+    assert "x.gw.vpn.acme.it" not in summary.data["subdomains"]  # un solo livello di ricorsione
+    assert summary.data["recursion_new"] == 1 and summary.data["first_level"] == 3
+    asked = [s for host, s in get.calls if host == "crt.sh"]
+    assert "vpn.acme.it" in asked and "www.acme.it" not in asked and "old.acme.it" not in asked  # www e morti no
+
+    monkeypatch.setenv("OSINT_SUBDOMAINS_DEPTH", "2")
+    t3 = Target("Acme", "acme.it")
+    sd.SubdomainsSource(get=get, resolver=alive, sleep=lambda s: None).search(t3)
+    assert "x.gw.vpn.acme.it" in t3.findings[-1].data["subdomains"]
+
+
+def test_recursion_off_budget_and_hackertarget_only_on_apex(monkeypatch):
+    tree = {"acme.it": [f"s{i}.acme.it" for i in range(6)]}
+    get = routed(crt=lambda scope: crt_rows(*tree.get(scope, [])))
+    alive = lambda n, r: ["1.2.3.4"] if r == "A" else None
+    monkeypatch.setenv("OSINT_SUBDOMAINS_DEPTH", "0")
+    sd.SubdomainsSource(get=get, resolver=alive, sleep=lambda s: None).search(Target("A", "acme.it"))
+    assert [h for h, _ in get.calls].count("crt.sh") == 1  # ricorsione spenta
+    get.calls.clear()
+    monkeypatch.setenv("OSINT_SUBDOMAINS_DEPTH", "2")
+    monkeypatch.setenv("OSINT_SUBDOMAINS_RECURSE_MAX", "2")
+    sd.SubdomainsSource(get=get, resolver=alive, sleep=lambda s: None).search(Target("A", "acme.it"))
+    assert [h for h, _ in get.calls].count("crt.sh") == 3  # apice + 2 interrogazioni ricorsive
+    assert [s for h, s in get.calls if h == "api.hackertarget.com"] == ["acme.it"]  # mai sui sottodomini
+
+
+def test_recursion_stops_after_three_silent_queries_and_can_be_cancelled(monkeypatch):
+    first = {"acme.it": [f"s{i}.acme.it" for i in range(6)]}
+    get = routed(crt=lambda scope: crt_rows(*first["acme.it"]) if scope == "acme.it" else Resp(status=500),
+                 spotter=lambda scope: Resp("[]") if scope == "acme.it" else Resp(status=500))
+    alive = lambda n, r: ["1.2.3.4"] if r == "A" else None
+    sd.SubdomainsSource(get=get, resolver=alive, sleep=lambda s: None).search(Target("A", "acme.it"))
+    assert [h for h, _ in get.calls].count("crt.sh") == 1 + 3  # poi smette: le fonti non rispondono
+
+    from app.sources import Cancelled
+
+    def cancelled():
+        return True
+    with pytest.raises(Cancelled):
+        sd.SubdomainsSource(get=routed(crt=crt_rows("vpn.acme.it")), resolver=alive, sleep=lambda s: None
+                            ).search(Target("A", "acme.it", cancelled=cancelled))
 
 
 def test_registered_as_passive():
