@@ -10,7 +10,9 @@
         <td>{{ p.role }}</td>
         <td>{% if p.department %}{{ p.department }}<br><span class="muted">{{ p.seniority }}</span>{% endif %}</td>
         <td>{{ p.source.replace(',', ', ') }}</td>
-        <td>{{ (p.confidence * 100)|round|int }}%</td>
+        <td title="{{ p.reasons }}"><span class="badge conf-{{ p.confidence|conf_level }}">{{ p.confidence|conf_level }}</span>
+          {{ (p.confidence * 100)|round|int }}%
+          {% if p.reasons %}<details><summary class="muted">perch&eacute;</summary><ul class="muted">{% for r in p.reasons.splitlines() %}<li>{{ r }}</li>{% endfor %}</ul></details>{% endif %}</td>
         <td>{% if p.email %}<code>{{ p.email }}</code>{% endif %}</td></tr>
     {% endfor %}
   </table>

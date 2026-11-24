@@ -221,9 +221,10 @@ def _store_people(job_id: int, raw: list[Person]) -> int:
     with connect() as c:
         c.execute("DELETE FROM job_people WHERE job_id=?", (job_id,))
         c.executemany(
-            "INSERT INTO job_people (job_id, first, last, role, source, url, confidence, email, department, seniority)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [(job_id, p.first, p.last, p.role, p.source, p.url, p.confidence, p.email, *roles.classify(p.role))
+            "INSERT INTO job_people (job_id, first, last, role, source, url, confidence, email, department, seniority,"
+            " reasons) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [(job_id, p.first, p.last, p.role, p.source, p.url, p.confidence, p.email, *roles.classify(p.role),
+              "\n".join(p.reasons))
              for p in merged])
         c.execute("UPDATE jobs SET found=? WHERE id=?", (len(merged), job_id))
     return len(merged)

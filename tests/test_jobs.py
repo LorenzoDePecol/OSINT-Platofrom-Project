@@ -109,7 +109,7 @@ def test_people_are_deduplicated_across_sources(company, monkeypatch):
     people = {f"{p['first']} {p['last']}": p for p in jobs.job_people(jid)}
     assert jobs.get_job(jid)["found"] == 6 and len(people) == 6     # 5 demo + 1 nuovo
     assert people["Mario Rossi"]["source"] == "demo,other"          # source vuota -> nome della fonte
-    assert people["Mario Rossi"]["confidence"] == 0.99
+    assert people["Mario Rossi"]["confidence"] == 0.97  # tetto: nessuna fonte pubblica da' certezza
 
 
 def test_per_source_progress(company, monkeypatch):

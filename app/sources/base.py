@@ -15,6 +15,7 @@ class Person:
     url: str = ""
     confidence: float = 0.5
     email: str = ""  # email pubblica collegata a questa persona (utile per dedurre il formato)
+    reasons: tuple[str, ...] = ()  # perche' la confidenza e' quella (compilato dalla deduplicazione, vedi scoring.py)
 
     @property
     def full_name(self) -> str:

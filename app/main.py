@@ -28,6 +28,7 @@ from . import (
     ner,
     report,
     retention,
+    scoring,
     settings,
     sourcesets,
     validator,
@@ -59,6 +60,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="OSINT Platform", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
+templates.env.filters["conf_level"] = scoring.level
 
 
 def _company_or_404(company_id: int):
