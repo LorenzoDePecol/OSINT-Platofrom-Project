@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Impostazioni - OSINT Platform{% endblock %}
+{% block content %}
+<p><a href="/">&larr; Profili</a></p>
+<section>
+  <h2>Motore di ricerca per i dork</h2>
+  <p class="muted">DuckDuckGo e Google bloccano le richieste automatiche: per risultati affidabili configura un motore
+    con API, usando <b>il tuo account</b>. Le chiavi restano in questa istanza locale (database SQLite, in chiaro) e non
+    vengono mai mostrate di nuovo n&eacute; committate. Ogni test e ogni job consumano la quota del tuo piano.</p>
+
+  <form hx-post="/settings/active" hx-target="#active-msg">
+    <p>Motore attivo:
+    {% for card in cards %}
+      <label class="inline"><input type="radio" name="engine" value="{{ card.spec.id }}"
+        {{ "checked" if active == card.spec.id }} {{ "disabled" if not card.configured }}> {{ card.spec.label }}</label>
+    {% endfor %}
+      <label class="inline"><input type="radio" name="engine" value="ddg" {{ "checked" if active == "ddg" }}> {{ ddg_label }}</label>
+    </p>
+    <button>Imposta come attivo</button>
+    <div id="active-msg"></div>
+  </form>
+</section>
+
+{% for card in cards %}
+<section>
+  <div class="card" style="border:0;padding:0;margin:0">
+    <h3>{{ card.spec.label }}
+      <span class="badge {{ 'st-done' if card.configured else '' }}">{{ "configurato" if card.configured else "non configurato" }}</span></h3>
+    <p class="muted">{{ card.spec.note }} <a href="{{ card.spec.signup_url }}" target="_blank" rel="noopener noreferrer">Ottieni la chiave</a></p>
+    <form hx-post="/settings/engine/{{ card.spec.id }}" hx-target="#msg-{{ card.spec.id }}">
+      {% for fd in card.fields %}
+      <label>{{ fd.f.label }}
+        <input name="{{ fd.f.name }}" {{ 'type=password' if fd.f.secret else 'type=text' }} autocomplete="off"
+               value="{{ fd.value }}"
+               placeholder="{{ 'salvata: lascia vuoto per mantenerla' if fd.is_set and fd.f.secret else '' }}">
+      </label>
+      {% endfor %}
+      <div class="row">
+        <button>Salva</button>
+        <button type="button" class="secondary" hx-post="/settings/engine/{{ card.spec.id }}/test"
+                hx-target="#msg-{{ card.spec.id }}" {{ "disabled" if not card.configured }}>Testa (1 richiesta)</button>
+        <button type="button" class="danger" style="margin-top:0" hx-post="/settings/engine/{{ card.spec.id }}/delete"
+                hx-confirm="Rimuovere le chiavi di {{ card.spec.label }}?" {{ "disabled" if not card.configured }}>Rimuovi chiavi</button>
+      </div>
+      <div id="msg-{{ card.spec.id }}"></div>
+    </form>
+  </div>
+</section>
+{% endfor %}
+
+<section>
+  <h2>DuckDuckGo (senza chiave)</h2>
+  <p class="muted">Ripiego senza account: spesso bloccato (HTTP 202).</p>
+  <button class="secondary" hx-post="/settings/engine/ddg/test" hx-target="#msg-ddg">Testa (1 richiesta)</button>
+  <div id="msg-ddg"></div>
+</section>
+{% endblock %}
