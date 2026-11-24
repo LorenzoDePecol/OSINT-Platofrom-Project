@@ -1,3 +1,4 @@
+from .archive import CommonCrawlSource, WaybackSource
 from .base import Cancelled, Person, Source, SourceError, Target
 from .demo import DemoSource
 from .documents import DocumentsSource
@@ -10,7 +11,7 @@ from .website import WebsiteSource
 # Per aggiungere una fonte: creare un modulo in app/sources/ e registrarla qui.
 REGISTRY: dict[str, Source] = {s.name: s for s in (
     DemoSource(), DorkSource(), WebsiteSource(), GithubSource(), PublicEmailsSource(), HunterSource(),
-    DocumentsSource(),
+    DocumentsSource(), WaybackSource(), CommonCrawlSource(),
 )}
 
 

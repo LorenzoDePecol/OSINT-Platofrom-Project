@@ -18,6 +18,7 @@ GROUPS = (
     ("test", "Test (dati inventati)"),
 )
 SOURCE_GROUP = {"dorks": "passive", "public_emails": "passive", "github": "passive", "hunter": "passive",
+                "wayback": "passive", "commoncrawl": "passive",
                 "website": "active", "documents": "active", "demo": "test"}
 REQUIRED_KEY = {"hunter": "hunter"}  # fonte -> chiave in apikeys senza la quale la fonte non funziona
 PRESET_PREFIX = "preset."

@@ -110,7 +110,7 @@ QUIT  (mai DATA: nessun messaggio inviato)
 ---
 
 ## Sviluppi futuri
-- Wayback Machine e Common Crawl (pagine team archiviate), keyserver PGP
+- Keyserver PGP, mailing list pubbliche
 - Autenticazione per uso multiutente, cifratura delle chiavi API
 - Verifica dei risultati con account reali dei motori di ricerca
 
