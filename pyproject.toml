@@ -7,3 +7,4 @@ extend-immutable-calls = ["fastapi.Form"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
