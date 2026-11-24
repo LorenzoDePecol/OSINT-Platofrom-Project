@@ -18,12 +18,14 @@ from fastapi.templating import Jinja2Templates
 
 from . import (
     apikeys,
+    audit,
     companies,
     emailgen,
     emails,
     engines,
     export,
     jobs,
+    retention,
     settings,
     sourcesets,
     validator,
@@ -33,11 +35,23 @@ from .sources import REGISTRY
 BASE = Path(__file__).parent
 
 
+PURGE_EVERY = 3600  # secondi tra una pulizia automatica e l'altra (oltre ad avvio e fine di ogni job)
+
+
+async def _purge_loop() -> None:
+    while True:
+        await asyncio.sleep(PURGE_EVERY)
+        await asyncio.to_thread(retention.purge, "periodica")
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     jobs.recover_interrupted()  # job rimasti attivi dopo un riavvio
     emails.recover_interrupted()  # verifiche SMTP rimaste a meta'
+    retention.purge("avvio")  # soglie di conservazione (GDPR)
+    task = asyncio.create_task(_purge_loop())
     yield
+    task.cancel()
 
 
 app = FastAPI(title="OSINT Platform", lifespan=lifespan)
@@ -96,6 +110,7 @@ def create_company(
                                        github_org, email_pattern)
     except companies.ProfileError as e:
         return _error(str(e))
+    audit.log("company_created", companies.get_company(cid), _auth_detail(bool(authorized), auth_note))
     # HX-Redirect: htmx porta l'utente alla pagina del profilo appena creato
     return HTMLResponse("", headers={"HX-Redirect": f"/companies/{cid}"})
 
@@ -127,20 +142,42 @@ def edit_company(
     github_org: str = Form(""),
     email_pattern: str = Form(""),
 ):
-    _company_or_404(company_id)
+    before = _company_or_404(company_id)
     try:
         companies.update_company(company_id, name, domain, website, notes, bool(authorized), auth_note,
                                  github_org, email_pattern)
     except companies.ProfileError as e:
         return _error(str(e))
+    if bool(before["authorized"]) != bool(authorized) or before["auth_note"] != auth_note.strip():
+        audit.log("company_updated", companies.get_company(company_id),
+                  _auth_detail(bool(authorized), auth_note))
     return HTMLResponse("", headers={"HX-Redirect": f"/companies/{company_id}"})
 
 
 @app.post("/companies/{company_id}/delete")
 def delete_company(company_id: int):
-    _company_or_404(company_id)
+    c = _company_or_404(company_id)
+    n_jobs = len(jobs.list_jobs(company_id))
     companies.delete_company(company_id)
+    retention.checkpoint()
+    audit.log("company_deleted", c, f"con {n_jobs} job")
     return RedirectResponse("/", status_code=303)
+
+
+@app.post("/companies/{company_id}/data/delete")
+def delete_company_data(company_id: int):
+    """Elimina job, persone ed email del profilo; il profilo resta."""
+    _company_or_404(company_id)
+    try:
+        retention.delete_company_data(company_id)
+    except retention.RetentionError as e:
+        return _error(str(e), 409)
+    return RedirectResponse(f"/companies/{company_id}", status_code=303)
+
+
+def _auth_detail(authorized: bool, note: str) -> str:
+    note = note.strip()
+    return f"autorizzazione {'confermata' if authorized else 'NON confermata'}" + (f" ({note})" if note else "")
 
 
 # ---- job di ricerca ---------------------------------------------------------
@@ -185,6 +222,8 @@ def create_job(company_id: int, background: BackgroundTasks, sources: list[str] 
         return _error(str(e), 403)
     except jobs.JobError as e:
         return _error(str(e))
+    audit.log("job_started", c, f"job {job_id}; fonti: {', '.join(dict.fromkeys(sources))}; "
+                                + _auth_detail(bool(c["authorized"]), c["auth_note"]))
     background.add_task(jobs.run_job, job_id)
     return HTMLResponse("", headers={"HX-Redirect": f"/jobs/{job_id}"})
 
@@ -258,6 +297,16 @@ def cancel_job(job_id: int):
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
 
+@app.post("/jobs/{job_id}/delete")
+def delete_job(job_id: int):
+    job = _job_or_404(job_id)
+    try:
+        retention.delete_job(job_id)
+    except retention.RetentionError as e:
+        return _error(str(e), 409)
+    return RedirectResponse(f"/companies/{job['company_id']}", status_code=303)
+
+
 @app.post("/jobs/{job_id}/rerun")
 def rerun_job(job_id: int, background: BackgroundTasks):
     _job_or_404(job_id)
@@ -303,6 +352,8 @@ def generate_emails(
         n = emails.generate_for_job(job_id, person_ids, formats, bool(check_mx))
     except emails.EmailError as e:
         return _error(str(e))
+    audit.log("emails_generated", companies.get_company(job["company_id"]),
+              f"job {job_id}: {n} email, formati {', '.join(formats) or '-'}")
     return _emails_fragment(request, job, f"{n} nuove email candidate.")
 
 
@@ -329,6 +380,7 @@ def verify_emails(request: Request, job_id: int, background: BackgroundTasks):
         ids = emails.start_smtp_check(job_id)
     except emails.EmailError as e:
         return _error(str(e))
+    audit.log("smtp_probe", company, f"job {job_id}: {len(ids)} indirizzi")
     background.add_task(emails.run_smtp_check, job_id, ids)
     return _emails_fragment(request, job, f"Verifica SMTP avviata su {len(ids)} indirizzi.")
 
@@ -336,6 +388,8 @@ def verify_emails(request: Request, job_id: int, background: BackgroundTasks):
 # ---- export (task 8) ---------------------------------------------------------------------------
 
 def _export(company, people, fmt: str, name: str, scope: str) -> Response:
+    if fmt in ("json", "csv"):  # l'esportazione porta i dati personali fuori dallo strumento: si registra
+        audit.log("export", company, f"{scope}, {fmt}, {len(people)} persone")
     if fmt == "json":
         body, media = export.to_json(company, people, scope), "application/json"
     elif fmt == "csv":
@@ -388,7 +442,32 @@ def settings_page(request: Request):
     keys = [{"k": k, "origin": apikeys.origin(k.id)} for k in apikeys.KEYS]
     return templates.TemplateResponse(request, "settings.html", {
         "cards": cards, "active": engines.active_engine_id(), "ddg_label": engines.Ddg.label,
-        "keys": keys, "cache_size": engines.cache_size(), "cache_hours": engines.cache_hours()})
+        "keys": keys, "cache_size": engines.cache_size(), "cache_hours": engines.cache_hours(),
+        "thresholds": retention.THRESHOLDS, "retention": retention.current(), "purge_preview": retention.preview()})
+
+
+@app.post("/settings/retention", response_class=HTMLResponse)
+async def save_retention(request: Request):
+    form = await request.form()
+    try:
+        retention.save({k: str(v) for k, v in form.items()})
+    except retention.RetentionError as e:
+        return _error(str(e))
+    return _refresh()
+
+
+@app.post("/settings/retention/purge", response_class=HTMLResponse)
+def purge_now():
+    n = retention.purge("manuale")
+    return HTMLResponse(f"<p class='ok'>Cancellati {n['jobs']} job ({n['people']} persone), {n['cache']} ricerche"
+                        f" in cache, {n['audit']} righe di registro.</p>")
+
+
+@app.get("/audit", response_class=HTMLResponse)
+def audit_page(request: Request, company_id: int | None = None):
+    return templates.TemplateResponse(request, "audit.html", {
+        "entries": audit.entries(500, company_id), "labels": audit.ACTIONS,
+        "audit_days": retention.value("retention.audit_days"), "company_id": company_id})
 
 
 @app.post("/settings/cache/clear", response_class=HTMLResponse)

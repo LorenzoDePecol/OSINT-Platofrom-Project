@@ -235,10 +235,18 @@ def infer_email_pattern(job_id: int, company_id: int, hint: str | None = None) -
 
 
 def _finish(job_id: int, status: str, error: str = "", found: int | None = None) -> None:
+    from . import audit, retention  # import locale: retention importa engines, che ai job non serve
+
     with connect() as c:
         c.execute(
             "UPDATE jobs SET status=?, error=?, finished_at=datetime('now'),"
             " found=COALESCE(?, found) WHERE id=?", (status, error, found, job_id))
+        row = c.execute("SELECT j.found, co.id, co.domain FROM jobs j LEFT JOIN companies co ON co.id = j.company_id"
+                        " WHERE j.id=?", (job_id,)).fetchone()
+    company = {"id": row["id"], "domain": row["domain"]} if row and row["id"] is not None else None
+    audit.log("job_finished", company, f"job {job_id}: {STATUS_LABEL.get(status, status)}, "
+                                       f"{row['found'] if row else 0} persone")
+    retention.purge("fine job")
 
 
 def rerun(job_id: int) -> int:

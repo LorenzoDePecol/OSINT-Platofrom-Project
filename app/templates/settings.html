@@ -49,6 +49,31 @@
 </section>
 {% endfor %}
 
+<section id="conservazione">
+  <h2>Conservazione dei dati</h2>
+  <p class="muted">Persone, email e risultati delle ricerche servono solo per la durata dell'incarico (GDPR,
+    limitazione della conservazione). La pulizia gira all'avvio, ogni ora e alla fine di ogni job; i job in corso non
+    vengono toccati e i dati cancellati vengono sovrascritti nel file del database. 0 = nessun limite.</p>
+  <form hx-post="/settings/retention" hx-target="#msg-retention">
+    {% for t in thresholds %}
+    <label class="inline">{{ t.label }}
+      <input name="{{ t.key }}" type="number" min="0" max="3650" value="{{ retention[t.key] }}" style="width:6em"> {{ t.unit }}
+    </label><br>
+    {% endfor %}
+    <p class="muted">Le ricerche in cache scadute (dopo {{ cache_hours|round(1) }} ore) vengono sempre cancellate.</p>
+    <div class="row">
+      <button>Salva soglie</button>
+      <button type="button" class="danger" style="margin-top:0" hx-post="/settings/retention/purge"
+              hx-target="#msg-retention"
+              hx-confirm="Cancellare adesso {{ purge_preview.jobs }} job ({{ purge_preview.people }} persone), {{ purge_preview.cache }} ricerche in cache e {{ purge_preview.audit }} righe di registro?">Applica ora</button>
+    </div>
+    <p class="muted">Con le soglie attuali verrebbero cancellati adesso: {{ purge_preview.jobs }} job
+      ({{ purge_preview.people }} persone), {{ purge_preview.cache }} ricerche in cache, {{ purge_preview.audit }}
+      righe di registro. Le cancellazioni finiscono nel <a href="/audit">registro</a>.</p>
+    <div id="msg-retention"></div>
+  </form>
+</section>
+
 <section>
   <h2>Cache delle ricerche</h2>
   <p class="muted">Le risposte dei motori restano salvate per {{ cache_hours|round(1) }} ore (<code>OSINT_CACHE_HOURS</code>):

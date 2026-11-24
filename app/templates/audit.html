@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Registro delle attivit&agrave; - OSINT Platform{% endblock %}
+{% block content %}
+<p><a href="/">&larr; Profili</a></p>
+<section>
+  <h2>Registro delle attivit&agrave;</h2>
+  <p class="muted">Chi ha fatto cosa e su quale profilo: creazione e autorizzazione dei profili, job, email generate,
+    verifiche SMTP, esportazioni e cancellazioni. Non contiene dati delle persone trovate (solo conteggi).
+    {% if audit_days %}Le righe pi&ugrave; vecchie di {{ audit_days }} giorni vengono cancellate.{% else %}Nessuna
+    scadenza impostata.{% endif %} Soglie in <a href="/settings#conservazione">Impostazioni</a>.</p>
+  {% if company_id %}<p><a href="/audit">Mostra tutti i profili</a></p>{% endif %}
+  {% if entries %}
+  <table>
+    <tr><th>Quando (UTC)</th><th>Azione</th><th>Profilo</th><th>Dettagli</th></tr>
+    {% for e in entries %}
+    <tr>
+      <td>{{ e.at }}</td>
+      <td>{{ labels.get(e.action, e.action) }}</td>
+      <td>{% if e.company_id %}<a href="/audit?company_id={{ e.company_id }}">{{ e.company }}</a>{% endif %}</td>
+      <td>{{ e.detail }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">Nessuna attivit&agrave; registrata.</p>{% endif %}
+</section>
+{% endblock %}

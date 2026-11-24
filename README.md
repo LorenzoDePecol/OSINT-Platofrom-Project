@@ -36,6 +36,8 @@ Roadmap completata (vedi [docs/ROADMAP.md](docs/ROADMAP.md)):
 - **job** in background con progresso in tempo reale (SSE) e annullamento immediato;
 - **deduplica** tra fonti con punteggio di confidenza e **inferenza del formato** email;
 - **email** salvate con conferma/scarto, verifica sintassi, MX e **probe SMTP** (catch-all incluso, opt-in);
+- **conservazione dei dati** (GDPR): soglie di cancellazione automatica, cancellazioni manuali e registro
+  delle attivita' senza dati personali;
 - **export** CSV/JSON; UI utilizzabile offline (librerie vendorizzate).
 
 Demo guidata e slide: [docs/DEMO.md](docs/DEMO.md), [docs/SLIDES.md](docs/SLIDES.md).
