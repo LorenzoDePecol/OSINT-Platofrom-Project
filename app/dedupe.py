@@ -9,16 +9,15 @@ Due risultati sono la stessa persona se:
   ("Guilia" ~ "Giulia", "Giula" ~ "Giulia"), solo per nomi di almeno 5 lettere. Le sostituzioni NON contano:
   "Mario" e "Marco" sono persone diverse.
 
-Confidenza: "noisy-or" sulle fonti distinte, 1 - prod(1 - c_fonte), al massimo 0.99.
-Piu' fonti indipendenti concordi -> punteggio piu' alto (0.6 e 0.5 -> 0.8).
+Confidenza: calibrata per tipo di prova e combinata per fonti INDIPENDENTI, con le ragioni (vedi `scoring.py`).
 """
 from __future__ import annotations
 
+from . import scoring
 from .emailgen import normalize
 from .names import person_key
 from .sources.base import Person
 
-MAX_CONFIDENCE = 0.99
 MIN_TYPO_LEN = 5
 
 
@@ -47,27 +46,23 @@ def same_person(a: Person, b: Person) -> bool:
 
 
 def combined_confidence(people: list[Person]) -> float:
-    best: dict[str, float] = {}
-    for p in people:
-        best[p.source] = max(best.get(p.source, 0.0), p.confidence)
-    miss = 1.0
-    for c in best.values():
-        miss *= 1.0 - min(max(c, 0.0), 1.0)
-    return round(min(MAX_CONFIDENCE, 1.0 - miss), 2) if len(best) > 1 else round(max(best.values()), 2)
+    return scoring.score(people)[0]
 
 
 def _merge_group(group: list[Person]) -> Person:
     ranked = sorted(group, key=lambda p: (-p.confidence, -len(p.full_name)))
     head = ranked[0]
     sources = list(dict.fromkeys(s for p in group for s in p.source.split(",") if s))
+    confidence, reasons = scoring.score(group)
     return Person(
         first=head.first,
         last=head.last,
         role=next((p.role for p in ranked if p.role), ""),
         source=",".join(sources),
         url=next((p.url for p in ranked if p.url), ""),
-        confidence=combined_confidence(group),
+        confidence=confidence,
         email=next((p.email for p in ranked if p.email), ""),
+        reasons=tuple(reasons),
     )
 
 

@@ -46,6 +46,9 @@ Senza autorizzazione confermata non si possono lanciare job.
   ultima selezione ricordata per profilo, fonte demo solo sui domini fittizi (`app/sourcesets.py`)
 - [x] **NER locale facoltativo** (`app/ner.py`, spaCy) e **report di esposizione** stampabile (`app/report.py`),
   nomi solo con `?nomi=1`, registrato nel registro delle attivita'
+- [x] **Fonti file dork, InternetDB, RDAP, sicurezza del sito, segreti GitHub, storage cloud, HIBP**
+- [x] **Confidenza calibrata** (`app/scoring.py`): famiglie di fonti indipendenti, motivi visibili
+- [x] **Eliminazione multipla** di job e profili, anche in corso o bloccati
 
 ## Aperto
 | Task | Note |
@@ -54,6 +57,8 @@ Senza autorizzazione confermata non si possono lanciare job.
 | Provare SearXNG dalla rete dell'ITS (quali motori a monte bloccano) | pulsante "Testa" in Impostazioni; eventualmente cambiare `OSINT_SEARXNG_ENGINES` |
 | Verificare la porta 25 dalla rete dell'ITS | se bloccata, la demo del probe resta sul dominio fittizio |
 | Autenticazione / cifratura delle chiavi | solo se l'app dovesse diventare multiutente |
+| Verificare con dati reali la calibrazione della confidenza (`scoring.CALIBRATION`) | oggi e' una stima ragionata |
+| Provare InternetDB, RDAP, HIBP, GitHub code search e i bucket con servizi reali | testati solo con risposte simulate |
 | Compilare la tabella "Team" nel README | |
 
 Le fonti ricevono un `Target` costruito dal profilo: `company`, `domain`, `website`, `github_org`, piu'

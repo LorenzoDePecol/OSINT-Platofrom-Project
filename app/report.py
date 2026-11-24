@@ -21,6 +21,12 @@ SECTIONS = (  # (titolo, tipi di informazione)
     ("Domini simili (phishing)", ("typosquat",)),
     ("Superficie esposta: sottodomini e tecnologie", ("subdomain", "technology")),
     ("Servizi cloud dichiarati", ("saas", "dns_hosting")),
+    ("File esposti e codice pubblico", ("exposed_file", "code_secret")),
+    ("Servizi esposti e vulnerabilita' note", ("open_service", "vuln")),
+    ("Storage cloud", ("cloud_bucket",)),
+    ("Violazioni di dati", ("breach",)),
+    ("Dominio e rete di hosting", ("domain_reg", "network")),
+    ("Sicurezza del sito web", ("web_header", "security_txt")),
     ("Persone, ruoli e account", ("roles", "username")),
     ("Sedi, numeri e metadati", ("office", "phone", "exif")),
 )
@@ -45,6 +51,22 @@ RECOMMENDATIONS = {
     "phone": "Procedure di verifica dell'identita' per le richieste telefoniche (vishing).",
     "office": "Procedure di verifica per accessi fisici e consegne non annunciate.",
     "exif": "Rimuovere i metadati dalle immagini prima della pubblicazione.",
+    "exposed_file": "Rimuovere dal web i file segnalati, chiedere la rimozione dall'indice ai motori di ricerca "
+                    "(Search Console) e ruotare le credenziali eventualmente contenute; bloccare il directory "
+                    "listing e l'indicizzazione delle cartelle riservate.",
+    "code_secret": "Rimuovere i segreti dai repository, ruotarli (vanno considerati compromessi) e attivare la "
+                   "scansione dei segreti (secret scanning, pre-commit).",
+    "open_service": "Chiudere o mettere dietro VPN le porte di amministrazione e database esposte a Internet; "
+                    "limitare i servizi pubblici a quelli necessari.",
+    "vuln": "Verificare e aggiornare i servizi con CVE note; pianificare patch periodiche dei sistemi esposti.",
+    "cloud_bucket": "Attivare il blocco dell'accesso pubblico sui bucket, controllare i contenuti e registrare i "
+                    "nomi dei bucket usati dall'azienda per evitare scambi con terzi.",
+    "breach": "Forzare il cambio password degli account coinvolti, attivare l'MFA e vietare il riuso delle "
+              "password aziendali sui servizi esterni.",
+    "domain_reg": "Attivare il rinnovo automatico e il blocco di trasferimento del dominio presso il registrar.",
+    "web_header": "Aggiungere gli header di sicurezza (HSTS, CSP, X-Content-Type-Options), reindirizzare tutto "
+                  "il traffico a HTTPS e impostare i flag Secure/HttpOnly/SameSite sui cookie.",
+    "security_txt": "Pubblicare /.well-known/security.txt con un contatto per le segnalazioni di vulnerabilita'.",
     "documents": "Ripulire i metadati (autore, ultima modifica) dei documenti prima della pubblicazione.",
     "people": "Formazione anti-phishing per il personale esposto e linee guida sull'esposizione del ruolo sui "
               "social professionali.",

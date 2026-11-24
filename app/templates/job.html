@@ -9,13 +9,12 @@
   </div>
 </section>
 <section id="emails">{% if emails %}{% include "_emails.html" %}{% endif %}</section>
-{% if not active %}
 <section>
   <form method="post" action="/jobs/{{ job.id }}/delete"
-        onsubmit="return confirm('Eliminare il job #{{ job.id }} con persone ed email?')">
-    <button class="danger">Elimina questo job</button>
+        onsubmit="return confirm('Eliminare il job #{{ job.id }} con persone ed email?{{ " Il job è ancora in corso e verrà annullato." if active }}')">
+    {% if active %}<input type="hidden" name="force" value="1">{% endif %}
+    <button class="danger">Elimina questo job{{ " (annullandolo)" if active }}</button>
     <span class="muted">Cancella persone ed email del job; resta solo una riga nel registro.</span>
   </form>
 </section>
-{% endif %}
 {% endblock %}

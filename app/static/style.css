@@ -42,4 +42,8 @@ table.emails td{font-size:.9rem}
 .sev-medium { background: #dc6803; color: #fff; }
 .sev-low { background: #fdb022; color: #1d1d1d; }
 .sev-info { background: #d0d5dd; color: #1d1d1d; }
+/* livello di confidenza delle persone */
+.conf-alta { background: #027a48; color: #fff; }
+.conf-media { background: #fdb022; color: #1d1d1d; }
+.conf-bassa { background: #d0d5dd; color: #1d1d1d; }
 table.findings td { vertical-align: top; }
