@@ -226,6 +226,10 @@ Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: 
 | `OSINT_DOCS_MAX` / `OSINT_DOCS_MAX_MB` | 15 / 10 | documenti scaricati per job, dimensione massima di ciascuno |
 | `OSINT_DOCS_MAX_PAGES` / `OSINT_DOCS_DELAY` | 5 / 1 | pagine "download/press" visitate, pausa tra le richieste |
 | `OSINT_DOCS_SEARCH` | 1 | 0 = non cercare documenti col motore dei dork (solo sito) |
+| `OSINT_ARCHIVE_MAX_PAGES` / `OSINT_ARCHIVE_DELAY` | 5 / 1.5 | pagine archiviate lette, pausa tra le richieste agli archivi |
+| `OSINT_ARCHIVE_SNAPSHOTS` | 3 | snapshot Wayback per pagina (anni diversi) |
+| `OSINT_COMMONCRAWL_CRAWLS` | 2 | crawl di Common Crawl interrogati (i piu' recenti) |
+| `OSINT_ARCHIVE_SUBDOMAINS` | 0 | 1 = cerca anche nei sottodomini (lento sui domini grandi) |
 
 ## Mappatura ATT&CK e lato difensivo (per la presentazione)
 | Passo | Tecnica | Rilevazione | Mitigazione |
@@ -233,6 +237,7 @@ Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: 
 | Dork LinkedIn/Xing, email pubbliche | T1593.001/.002, T1589.003 | quasi impossibile (motori di terze parti) | ridurre l'esposizione, awareness (M1017) |
 | Sito aziendale | T1594 | log web: crawling rapido di /team, /contatti, sitemap | niente organigramma nominativo, alias per i contatti |
 | GitHub | T1593.003 (code repositories) | - | email `noreply` nei commit, membership privata |
+| Wayback Machine, Common Crawl | T1593.002, T1594 (copie d'archivio) | nessuna: non si contatta l'azienda | chiedere la rimozione delle pagine a Internet Archive, `robots.txt` per i crawl futuri, niente organigramma nominativo |
 | Metadati dei documenti | T1593.002, T1589.003 | log web: download in serie di PDF/Office | ripulire i metadati prima di pubblicare (Office "Controlla documento", `exiftool -all=`, export PDF senza proprieta') |
 | Probe SMTP | T1589.002 | burst di `RCPT TO` con mittente nullo, molti 550, `osint-check-*` | risposte uniformi (accept-all + bounce), rate limit su RCPT, tarpitting |
 
@@ -320,3 +325,30 @@ ricerca "site:dominio filetype:pdf ..." sul motore dei dork     /
   (altro dominio) sono ignorati; molti siti ripuliscono i metadati, quindi spesso la fonte trova poco.
 - **Lato difensivo** (slide): e' una delle esposizioni piu' facili da correggere, basta ripulire i metadati
   prima della pubblicazione. Riga aggiunta alla mappatura ATT&CK.
+
+---
+# Aggiornamento v8: Wayback Machine e Common Crawl
+
+Due fonti **passive** (gruppo "Passive" nella scelta delle fonti) in `app/sources/archive.py`: si interrogano gli
+archivi pubblici, mai il sito dell'azienda. Le pagine trovate passano dallo stesso estrattore della fonte
+"sito aziendale" (`website.extract_people`).
+
+| Fonte | Indice | Pagina | Cosa aggiunge |
+|---|---|---|---|
+| `wayback` | CDX `web.archive.org/cdx/search/cdx` | snapshot `web/{timestamp}id_/{url}` (HTML originale) | versioni **vecchie** delle pagine team: persone uscite dal sito |
+| `commoncrawl` | `collinfo.json` + CDX degli ultimi crawl | record WARC con richiesta `Range` su `data.commoncrawl.org` | pagine recenti non collegate dalla home |
+
+- **Scelta delle pagine**: parola chiave della fonte "sito aziendale" (team, chi-siamo, contatti, about...) nel
+  **percorso**, non nei parametri (`?utm_source=team` non conta); una pagina per URL normalizzato (schema, porta,
+  www, "/" finale); le piu' promettenti, al massimo `OSINT_ARCHIVE_MAX_PAGES`.
+- **Wayback, anni diversi**: per ogni pagina uno snapshot per anno (`collapse=timestamp:4`), poi fino a
+  `OSINT_ARCHIVE_SNAPSHOTS` distribuiti (il piu' recente, il piu' vecchio, in mezzo). La confidenza scala con
+  l'eta' dello snapshot (x1 fino a 1 anno, x0.8 fino a 3, x0.6 oltre): una persona vista solo nel 2019 potrebbe
+  non lavorare piu' li'. L'URL della persona e' lo snapshot (si apre nel browser per verificare).
+- **Robustezza** (verificata sugli archivi veri): l'indice per dominio con tutti i sottodomini (`matchType=domain`)
+  va in timeout sui domini grandi, quindi di default si usa il prefisso `dominio/*` (comprende www) e i
+  sottodomini sono un'opzione (`OSINT_ARCHIVE_SUBDOMAINS=1`). Gli indici di Common Crawl rispondono spesso 502:
+  un nuovo tentativo dopo una pausa x4, poi si passa al crawl successivo; errore solo se cadono tutti. Su 429 ci si
+  ferma subito. Record WARC oltre 5 MB ignorati.
+- **Tempi** (prova su un dominio grande, 3 pagine): Wayback circa 60 s (indice + anni + 3 snapshot per pagina con
+  pausa 1.5 s), Common Crawl circa 70 s (gli indici sono lenti). Girano nel job in background.

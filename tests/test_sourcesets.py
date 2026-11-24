@@ -31,7 +31,7 @@ def test_groups_and_missing_key():
 def test_builtin_presets():
     p = {x["name"]: x["sources"] for x in sourcesets.builtin_presets("acme.it")}
     assert "demo" not in p["Tutte"] and "hunter" not in p["Tutte"]  # hunter senza chiave
-    assert set(p["Solo passive"]) <= {"dorks", "public_emails", "github", "hunter"}
+    assert set(p["Solo passive"]) <= {"dorks", "public_emails", "github", "hunter", "wayback", "commoncrawl"}
     assert "website" not in p["Solo passive"] and "Demo" not in p
     assert {x["name"] for x in sourcesets.builtin_presets("acme.example")} >= {"Demo"}
 
