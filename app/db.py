@@ -80,6 +80,20 @@ CREATE TABLE IF NOT EXISTS emails (
 );
 CREATE INDEX IF NOT EXISTS idx_emails_person ON emails(person_id);
 
+-- informazioni sull'organizzazione che non sono persone (posta, domini simili, sottodomini, tecnologie...)
+CREATE TABLE IF NOT EXISTS job_findings (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id   INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    source   TEXT NOT NULL,
+    kind     TEXT NOT NULL,
+    title    TEXT NOT NULL,
+    detail   TEXT NOT NULL DEFAULT '',
+    severity TEXT NOT NULL DEFAULT 'info',         -- high / medium / low / info
+    url      TEXT NOT NULL DEFAULT '',
+    data     TEXT NOT NULL DEFAULT '{}'            -- JSON con i valori grezzi
+);
+CREATE INDEX IF NOT EXISTS idx_job_findings_job ON job_findings(job_id);
+
 -- registro delle attivita' (GDPR, accountability): chi ha fatto cosa e su quale profilo.
 -- Mai dati personali delle persone trovate: solo azioni, profili, fonti e conteggi.
 CREATE TABLE IF NOT EXISTS audit_log (

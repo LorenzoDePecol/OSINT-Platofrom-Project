@@ -239,6 +239,7 @@ Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: 
 | Dork LinkedIn/Xing, email pubbliche | T1593.001/.002, T1589.003 | quasi impossibile (motori di terze parti) | ridurre l'esposizione, awareness (M1017) |
 | Sito aziendale | T1594 | log web: crawling rapido di /team, /contatti, sitemap | niente organigramma nominativo, alias per i contatti |
 | GitHub | T1593.003 (code repositories) | - | email `noreply` nei commit, membership privata |
+| DNS e sicurezza della posta | T1590.002 (DNS), T1596.001 | nessuna: DNS pubblico | DMARC p=reject, SPF -all, DKIM, MTA-STS; togliere i record TXT di verifica non piu' necessari |
 | Wayback Machine, Common Crawl | T1593.002, T1594 (copie d'archivio) | nessuna: non si contatta l'azienda | chiedere la rimozione delle pagine a Internet Archive, `robots.txt` per i crawl futuri, niente organigramma nominativo |
 | Metadati dei documenti | T1593.002, T1589.003 | log web: download in serie di PDF/Office | ripulire i metadati prima di pubblicare (Office "Controlla documento", `exiftool -all=`, export PDF senza proprieta') |
 | Probe SMTP | T1589.002 | burst di `RCPT TO` con mittente nullo, molti 550, `osint-check-*` | risposte uniformi (accept-all + bounce), rate limit su RCPT, tarpitting |
@@ -382,3 +383,28 @@ profilo creato o con autorizzazione modificata, job avviato (fonti e riferimento
 terminato, email generate, verifica SMTP, esportazioni (portano i dati fuori dallo strumento), cancellazioni,
 pulizie, soglie modificate. **Mai dati delle persone trovate**: solo azioni, dominio del profilo, fonti e conteggi,
 cosi' il registro puo' durare piu' dei dati (e resta anche quando il profilo viene eliminato).
+
+---
+# Aggiornamento v10: informazioni sull'organizzazione e fonte DNS/posta
+
+Oltre alle persone, le fonti possono restituire **informazioni sull'organizzazione** (`Finding` in
+`sources/base.py`): tipo, titolo, dettaglio, gravita' (`high` / `medium` / `low` / `info`, cioe' quanto aiuta un
+attaccante), URL e valori grezzi. Una fonte le aggiunge con `target.add_finding(...)`, come fa gia' con
+`target.progress(...)`. Il job le salva in `job_findings` (cancellate a cascata con il job, quindi anche dalla
+retention), la pagina del job le mostra ordinate per gravita' e l'export JSON le include (`findings`).
+
+**Fonte `dns_mail`** (gruppo "Passive": solo DNS pubblico, nessuna richiesta ai server web):
+
+| Controllo | Gravita' | Perche' conta |
+|---|---|---|
+| MX -> fornitore della posta (Microsoft 365, Google, Proofpoint...) | info | quali finte pagine di accesso sarebbero credibili |
+| SPF: assente / +all -> alta; piu' record, ?all, senza all -> media; ~all -> bassa; -all -> ok | | chi puo' inviare email a nome del dominio |
+| DMARC: assente -> alta; p=none -> media; quarantine o sp=none -> bassa; reject -> ok | | spoofing del mittente visibile all'utente |
+| DKIM sui selettori comuni (record jolly e chiavi revocate `p=` vuote riconosciuti) | info | firma verificabile delle email |
+| MTA-STS / TLS-RPT | bassa se assenti | declassamento a connessioni senza TLS |
+| TXT di verifica e include SPF -> servizi usati (Atlassian, DocuSign, Salesforce...) | bassa | pretesti credibili per il phishing |
+| NS -> chi ospita il DNS | info | |
+
+Prova su domini reali neutri: example.com ha un record jolly `*._domainkey` con chiave revocata (senza
+riconoscerlo, tutti i 23 selettori risultavano "presenti"); github.com usa Microsoft 365 e 13 servizi cloud
+dichiarati nei TXT. Ogni controllo risponde in 1-2 s.

@@ -17,7 +17,7 @@
       <td>{{ source_label.get(s.source, s.source) }}</td>
       <td><span class="badge st-{{ s.status }}">{{ status_label[s.status] }}</span></td>
       <td>{{ s.found if s.status == "done" else "" }}</td>
-      <td>{% if s.error %}<span class="err">{{ s.error }}</span>{% elif s.status == "running" %}<span class="muted">{{ s.note }}</span>{% endif %}</td>
+      <td>{% if s.error %}<span class="err">{{ s.error }}</span>{% elif s.status in ("running", "done") %}<span class="muted">{{ s.note }}</span>{% endif %}</td>
     </tr>
     {% endfor %}
   </table>
@@ -37,4 +37,6 @@
   {% elif not active %}
   <p class="muted">Nessun dipendente trovato.</p>
   {% endif %}
+
+  {% if findings %}{% include "_findings.html" %}{% endif %}
 </div>

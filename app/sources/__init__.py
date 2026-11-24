@@ -1,6 +1,7 @@
 from .archive import CommonCrawlSource, WaybackSource
-from .base import Cancelled, Person, Source, SourceError, Target
+from .base import Cancelled, Finding, Person, Source, SourceError, Target
 from .demo import DemoSource
+from .dns_mail import DnsMailSource
 from .documents import DocumentsSource
 from .dorks import DorkSource
 from .github import GithubSource
@@ -11,7 +12,7 @@ from .website import WebsiteSource
 # Per aggiungere una fonte: creare un modulo in app/sources/ e registrarla qui.
 REGISTRY: dict[str, Source] = {s.name: s for s in (
     DemoSource(), DorkSource(), WebsiteSource(), GithubSource(), PublicEmailsSource(), HunterSource(),
-    DocumentsSource(), WaybackSource(), CommonCrawlSource(),
+    DocumentsSource(), WaybackSource(), CommonCrawlSource(), DnsMailSource(),
 )}
 
 
@@ -24,4 +25,4 @@ def run_sources(names: list[str], target: Target) -> list[Person]:
     return people
 
 
-__all__ = ["REGISTRY", "Cancelled", "Person", "Source", "SourceError", "Target", "run_sources"]
+__all__ = ["REGISTRY", "Cancelled", "Finding", "Person", "Source", "SourceError", "Target", "run_sources"]

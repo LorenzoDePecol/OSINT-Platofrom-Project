@@ -197,6 +197,9 @@ def _job_context(job) -> dict:
         "default_formats": [company["email_pattern"]] if company and company["email_pattern"] else
                            list(emailgen.PATTERNS)[:2],
         "people": jobs.job_people(job["id"]),
+        "findings": jobs.job_findings(job["id"]),
+        "severity_label": jobs.SEVERITY_LABEL,
+        "finding_kind": jobs.FINDING_KIND,
         "job_sources": jobs.job_sources(job["id"]),
         "source_label": {n: s.label for n, s in REGISTRY.items()},
         "active": job["status"] in jobs.ACTIVE,
@@ -387,11 +390,11 @@ def verify_emails(request: Request, job_id: int, background: BackgroundTasks):
 
 # ---- export (task 8) ---------------------------------------------------------------------------
 
-def _export(company, people, fmt: str, name: str, scope: str) -> Response:
+def _export(company, people, fmt: str, name: str, scope: str, findings: list[dict] | None = None) -> Response:
     if fmt in ("json", "csv"):  # l'esportazione porta i dati personali fuori dallo strumento: si registra
         audit.log("export", company, f"{scope}, {fmt}, {len(people)} persone")
     if fmt == "json":
-        body, media = export.to_json(company, people, scope), "application/json"
+        body, media = export.to_json(company, people, scope, findings), "application/json"
     elif fmt == "csv":
         body, media = "\ufeff" + export.to_csv(company, people), "text/csv; charset=utf-8"  # BOM per Excel
     else:
@@ -404,14 +407,16 @@ def _export(company, people, fmt: str, name: str, scope: str) -> Response:
 def export_job(job_id: int, fmt: str, all: bool = False):  # ?all=1 include le email scartate
     c = companies.get_company(_job_or_404(job_id)["company_id"])
     people = export.job_data(job_id, include_discarded=all)
-    return _export(dict(c), people, fmt, f"osint-{c['domain']}-job{job_id}", f"job {job_id}")
+    return _export(dict(c), people, fmt, f"osint-{c['domain']}-job{job_id}", f"job {job_id}",
+                   export.findings_data("id = ?", (job_id,)))
 
 
 @app.get("/companies/{company_id}/export.{fmt}")
 def export_company(company_id: int, fmt: str, all: bool = False):
     c = _company_or_404(company_id)
     people = export.company_data(company_id, include_discarded=all)
-    return _export(dict(c), people, fmt, f"osint-{c['domain']}", "profilo completo")
+    return _export(dict(c), people, fmt, f"osint-{c['domain']}", "profilo completo",
+                   export.findings_data("company_id = ?", (company_id,)))
 
 
 # ---- impostazioni: motori di ricerca API --------------------------------------------------------

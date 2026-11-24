@@ -1,0 +1,14 @@
+<h3>Altre informazioni sull'organizzazione</h3>
+<p class="muted">Cosa un attaccante pu&ograve; ricavare oltre ai nomi: posta, servizi usati, domini simili,
+  sottodomini, tecnologie. La gravit&agrave; indica quanto l'informazione aiuta un attacco (phishing, spoofing).</p>
+<table class="findings">
+  <tr><th>Gravit&agrave;</th><th>Tipo</th><th>Informazione</th><th>Dettaglio</th></tr>
+  {% for f in findings %}
+  <tr>
+    <td><span class="badge sev-{{ f.severity }}">{{ severity_label[f.severity] }}</span></td>
+    <td>{{ finding_kind.get(f.kind, f.kind) }}</td>
+    <td>{% if f.url %}<a href="{{ f.url }}" target="_blank" rel="noopener noreferrer">{{ f.title }}</a>{% else %}{{ f.title }}{% endif %}</td>
+    <td class="muted">{{ f.detail }}</td>
+  </tr>
+  {% endfor %}
+</table>
