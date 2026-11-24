@@ -28,6 +28,7 @@
     <form method="post" action="/jobs/{{ job.id }}/cancel"><button class="danger">Annulla job</button></form>
     {% else %}
     <form method="post" action="/jobs/{{ job.id }}/rerun"><button>Rilancia con le stesse fonti</button></form>
+    <a class="badge" href="/jobs/{{ job.id }}/report">Report di questo job</a>
     {% endif %}
   </div>
 

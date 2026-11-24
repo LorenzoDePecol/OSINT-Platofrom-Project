@@ -49,6 +49,14 @@
 </section>
 {% endfor %}
 
+<section>
+  <h2>Riconoscimento dei nomi (NER locale)</h2>
+  <p class="muted">Facoltativo: con spaCy e un modello italiano installati, la fonte "sito aziendale" trova anche i
+    nomi dentro frasi libere. Tutto gira in locale. Stato: <b>{{ ner_status }}</b>.
+    Per attivarlo: <code>pip install -r requirements-ner.txt</code> e
+    <code>python -m spacy download it_core_news_sm</code>, poi riavviare l'app.</p>
+</section>
+
 <section id="conservazione">
   <h2>Conservazione dei dati</h2>
   <p class="muted">Persone, email e risultati delle ricerche servono solo per la durata dell'incarico (GDPR,
