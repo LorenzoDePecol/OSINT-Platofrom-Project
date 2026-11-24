@@ -49,8 +49,62 @@ CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+-- progresso per fonte di ogni job (task B)
+CREATE TABLE IF NOT EXISTS job_sources (
+    job_id      INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    position    INTEGER NOT NULL,
+    source      TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'pending',   -- pending/running/done/failed/cancelled/skipped
+    found       INTEGER NOT NULL DEFAULT 0,
+    note        TEXT NOT NULL DEFAULT '',          -- avanzamento testuale ("query 2/3")
+    error       TEXT NOT NULL DEFAULT '',
+    started_at  TEXT,
+    finished_at TEXT,
+    PRIMARY KEY (job_id, source)
+);
+
+-- email candidate generate per le persone di un job (task C) e risultato della validazione (task 6)
+CREATE TABLE IF NOT EXISTS emails (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id   INTEGER NOT NULL REFERENCES job_people(id) ON DELETE CASCADE,
+    address     TEXT NOT NULL,
+    pattern     TEXT NOT NULL DEFAULT '',          -- formato emailgen, 'public' se trovata gia' pubblica
+    syntax_ok   INTEGER NOT NULL DEFAULT 0,
+    mx          INTEGER,                           -- NULL = non verificato
+    smtp        TEXT NOT NULL DEFAULT '',          -- '' / checking / valid / invalid / catch-all / unverifiable
+    smtp_detail TEXT NOT NULL DEFAULT '',
+    state       TEXT NOT NULL DEFAULT 'candidate', -- candidate / confirmed / discarded
+    checked_at  TEXT,
+    UNIQUE (person_id, address)
+);
+CREATE INDEX IF NOT EXISTS idx_emails_person ON emails(person_id);
+
+-- cache delle ricerche sui motori (risparmia la quota dei piani API)
+CREATE TABLE IF NOT EXISTS search_cache (
+    engine     TEXT NOT NULL,
+    query      TEXT NOT NULL,
+    payload    TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (engine, query)
+);
 """
-# Prossimo step (C): tabella `emails` collegata a job_people.
+
+# Colonne aggiunte dopo la prima versione: ALTER TABLE idempotenti (tabella, colonna, definizione).
+MIGRATIONS: tuple[tuple[str, str, str], ...] = (
+    ("companies", "github_org", "TEXT NOT NULL DEFAULT ''"),
+    ("companies", "email_pattern", "TEXT NOT NULL DEFAULT ''"),
+    ("companies", "email_pattern_source", "TEXT NOT NULL DEFAULT ''"),  # manual / inferred
+    ("job_people", "email", "TEXT NOT NULL DEFAULT ''"),  # email pubblica collegata al nome
+)
+_ready: set[str] = set()  # DB gia' inizializzati in questo processo
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    for table, column, ddl in MIGRATIONS:
+        cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
 
 def db_path() -> Path:
@@ -65,7 +119,13 @@ def connect() -> Iterator[sqlite3.Connection]:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
-    conn.executescript(SCHEMA)
+    conn.execute("PRAGMA busy_timeout = 5000")  # job in background e richieste web scrivono insieme
+    key = str(path.resolve())
+    if key not in _ready:
+        conn.executescript(SCHEMA)
+        _migrate(conn)
+        conn.commit()
+        _ready.add(key)
     try:
         yield conn
         conn.commit()

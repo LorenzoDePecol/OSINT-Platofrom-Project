@@ -71,3 +71,39 @@ def test_company_page_shows_active_engine():
     assert "DuckDuckGo" in client.get(f"/companies/{cid}").text
     client.post("/settings/engine/brave", data={"api_key": "k"})
     assert "Brave Search API" in client.get(f"/companies/{cid}").text
+
+
+def test_source_api_keys_never_echoed(monkeypatch):
+    from app import apikeys
+
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.setenv("HUNTER_API_KEY", "dal-env")
+    assert apikeys.origin("github") == "" and apikeys.origin("hunter") == "env"
+    assert client.post("/settings/apikey/github", data={"value": SECRET}).headers["HX-Refresh"] == "true"
+    page = client.get("/settings").text
+    assert SECRET not in page and "dal-env" not in page and "da .env" in page
+    assert apikeys.get("github") == SECRET and apikeys.get("hunter") == "dal-env"
+    client.post("/settings/apikey/github", data={"value": ""})  # vuoto = mantieni
+    assert apikeys.get("github") == SECRET
+    client.post("/settings/apikey/github/delete")
+    assert apikeys.get("github") == ""
+    assert client.post("/settings/apikey/boh", data={"value": "x"}).status_code == 404
+    assert client.post("/settings/apikey/github", data={"value": "x" * 501}).status_code == 400
+
+
+def test_migrations_are_idempotent(tmp_path, monkeypatch):
+    import sqlite3
+
+    from app import db
+
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)  # schema della prima versione, senza le colonne nuove
+    old.execute("CREATE TABLE companies (id INTEGER PRIMARY KEY, name TEXT, domain TEXT UNIQUE)")
+    old.commit()
+    old.close()
+    monkeypatch.setenv("OSINT_DB", str(path))
+    for _ in range(2):
+        db._ready.discard(str(path.resolve()))
+        with db.connect() as c:
+            cols = {r["name"] for r in c.execute("PRAGMA table_info(companies)")}
+    assert {"github_org", "email_pattern", "email_pattern_source"} <= cols

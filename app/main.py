@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import companies, emailgen, engines, jobs, settings, validator
+from . import apikeys, companies, emailgen, engines, jobs, settings, validator
 from .sources import REGISTRY
 
 BASE = Path(__file__).parent
@@ -219,8 +219,35 @@ def settings_page(request: Request):
             "fields": [{"f": f, "is_set": bool(creds[f.name]), "value": "" if f.secret else creds[f.name]}
                        for f in spec.fields],
         })
+    keys = [{"k": k, "origin": apikeys.origin(k.id)} for k in apikeys.KEYS]
     return templates.TemplateResponse(request, "settings.html", {
-        "cards": cards, "active": engines.active_engine_id(), "ddg_label": engines.Ddg.label})
+        "cards": cards, "active": engines.active_engine_id(), "ddg_label": engines.Ddg.label,
+        "keys": keys})
+
+
+def _apikey_or_404(key_id: str) -> apikeys.ApiKey:
+    k = apikeys.KEY_BY_ID.get(key_id)
+    if k is None:
+        raise HTTPException(404, "Chiave sconosciuta")
+    return k
+
+
+@app.post("/settings/apikey/{key_id}", response_class=HTMLResponse)
+def save_apikey(key_id: str, value: str = Form("")):
+    _apikey_or_404(key_id)
+    value = value.strip()
+    if len(value) > 500:
+        return _error("Valore troppo lungo")
+    if value:  # vuoto = mantieni il valore esistente
+        apikeys.save(key_id, value)
+    return _refresh()
+
+
+@app.post("/settings/apikey/{key_id}/delete", response_class=HTMLResponse)
+def delete_apikey(key_id: str):
+    _apikey_or_404(key_id)
+    apikeys.remove(key_id)
+    return _refresh()
 
 
 @app.post("/settings/engine/{engine_id}", response_class=HTMLResponse)
