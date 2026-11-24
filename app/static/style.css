@@ -42,6 +42,9 @@ table.emails td{font-size:.9rem}
 .sev-medium { background: #dc6803; color: #fff; }
 .sev-low { background: #fdb022; color: #1d1d1d; }
 .sev-info { background: #d0d5dd; color: #1d1d1d; }
+/* ricerca tra le persone trovate */
+.people-search{display:flex;gap:.75rem;align-items:center;margin:.5rem 0}
+.people-search input{max-width:28rem;margin:0}
 /* livello di confidenza delle persone */
 .conf-alta { background: #027a48; color: #fff; }
 .conf-media { background: #fdb022; color: #1d1d1d; }
