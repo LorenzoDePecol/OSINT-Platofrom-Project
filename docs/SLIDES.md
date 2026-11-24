@@ -110,7 +110,7 @@ QUIT  (mai DATA: nessun messaggio inviato)
 ---
 
 ## Sviluppi futuri
-- Metadati dei documenti pubblici (autore dei PDF), keyserver PGP
+- Wayback Machine e Common Crawl (pagine team archiviate), keyserver PGP
 - Autenticazione per uso multiutente, cifratura delle chiavi API
 - Verifica dei risultati con account reali dei motori di ricerca
 

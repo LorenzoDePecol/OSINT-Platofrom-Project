@@ -222,6 +222,9 @@ Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: 
 | `OSINT_SEARXNG_URL` / `OSINT_SEARXNG_DELAY` | in Docker `http://searxng:8080` / 3 | istanza SearXNG, pausa tra le query |
 | `OSINT_SEARXNG_ENGINES` | `google cse,yahoo,bing,duckduckgo` | motori a monte interrogati da SearXNG |
 | `SEARXNG_SECRET` | casuale a ogni avvio | `secret_key` del container SearXNG |
+| `OSINT_DOCS_MAX` / `OSINT_DOCS_MAX_MB` | 15 / 10 | documenti scaricati per job, dimensione massima di ciascuno |
+| `OSINT_DOCS_MAX_PAGES` / `OSINT_DOCS_DELAY` | 5 / 1 | pagine "download/press" visitate, pausa tra le richieste |
+| `OSINT_DOCS_SEARCH` | 1 | 0 = non cercare documenti col motore dei dork (solo sito) |
 
 ## Mappatura ATT&CK e lato difensivo (per la presentazione)
 | Passo | Tecnica | Rilevazione | Mitigazione |
@@ -229,6 +232,7 @@ Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: 
 | Dork LinkedIn/Xing, email pubbliche | T1593.001/.002, T1589.003 | quasi impossibile (motori di terze parti) | ridurre l'esposizione, awareness (M1017) |
 | Sito aziendale | T1594 | log web: crawling rapido di /team, /contatti, sitemap | niente organigramma nominativo, alias per i contatti |
 | GitHub | T1593.003 (code repositories) | - | email `noreply` nei commit, membership privata |
+| Metadati dei documenti | T1593.002, T1589.003 | log web: download in serie di PDF/Office | ripulire i metadati prima di pubblicare (Office "Controlla documento", `exiftool -all=`, export PDF senza proprieta') |
 | Probe SMTP | T1589.002 | burst di `RCPT TO` con mittente nullo, molti 550, `osint-check-*` | risposte uniformi (accept-all + bounce), rate limit su RCPT, tarpitting |
 
 ---
@@ -274,3 +278,33 @@ I blocchi dipendono dalla rete e cambiano nel tempo: va ripetuta dalla rete dell
 richieste automatiche. Con pochi job, pausa di `OSINT_SEARXNG_DELAY` secondi tra le query e la cache delle ricerche
 funziona; con molte richieste ravvicinate Google e gli altri rispondono con CAPTCHA e i risultati calano.
 Nessun aggiramento di CAPTCHA, ne' proxy a rotazione: e' una scelta del progetto (vedi CONTRIBUTING).
+
+---
+# Aggiornamento v7: metadati dei documenti pubblici
+
+Brochure, bilanci, listini e moduli vengono pubblicati cosi' come escono dal PC di chi li ha scritti: nei
+metadati restano l'autore e chi li ha modificati per ultimo. La fonte `documents` (`app/sources/documents.py`)
+li legge **senza analizzare il contenuto** dei file.
+
+```
+home + sitemap + pagine "download/press/bilanci" (robots.txt)                                                                   > URL .pdf .docx .xlsx .pptx del dominio
+ricerca "site:dominio filetype:pdf ..." sul motore dei dork     /
+  -> download limitato (OSINT_DOCS_MAX file, OSINT_DOCS_MAX_MB ciascuno, mai salvati su disco)
+  -> metadati: PDF /Author + XMP dc:creator (pypdf); Office docProps/core.xml dc:creator + cp:lastModifiedBy
+  -> nomi di persona (names.looks_like_name) -> Person(source="documents", url=documento)
+```
+
+- **Formato** riconosciuto dai primi byte (`%PDF`, `PK`), non dall'estensione: una pagina HTML di errore o di
+  login servita al posto del file viene scartata (anche dal `Content-Type`).
+- **Nomi**: "ROSSI Mario" e "DE PECOL Maria" (cognome maiuscolo) e "Rossi, Mario" vengono riordinati; piu' autori
+  separati da `;` `,` `/` "e" "and"; account tipo `mario.rossi` danno una persona a bassa confidenza (0.3),
+  `mrossi` resta ambiguo e viene ignorato. Scartati valori generici (Administrator, Microsoft Office User,
+  Ufficio Marketing...) e il nome dell'azienda. Email del dominio nel campo autore vengono collegate alla persona.
+- **Confidenza**: 0.5 per un nome completo, +0.1 per ogni documento in piu' con lo stesso autore (max 0.8).
+- **Sicurezza** (i file non sono fidati): dimensione massima sia da `Content-Length` sia durante il download;
+  qualunque errore di pypdf = nessun metadato; per gli Office si legge solo `docProps/core.xml`, se la dimensione
+  dichiarata e' sotto 512 KB (zip bomb), con regex e non con un parser XML.
+- **Limiti**: i formati binari vecchi (`.doc`, `.xls`, `.ppt`) non sono supportati; i documenti su CDN di terzi
+  (altro dominio) sono ignorati; molti siti ripuliscono i metadati, quindi spesso la fonte trova poco.
+- **Lato difensivo** (slide): e' una delle esposizioni piu' facili da correggere, basta ripulire i metadati
+  prima della pubblicazione. Riga aggiunta alla mappatura ATT&CK.
