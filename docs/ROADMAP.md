@@ -49,6 +49,7 @@ Senza autorizzazione confermata non si possono lanciare job.
 - [x] **Fonti file dork, InternetDB, RDAP, sicurezza del sito, segreti GitHub, storage cloud, HIBP**
 - [x] **Confidenza calibrata** (`app/scoring.py`): famiglie di fonti indipendenti, motivi visibili
 - [x] **Eliminazione multipla** di job e profili, anche in corso o bloccati
+- [x] **Job in corsie parallele** (`jobs.lane_plan`, `sourcesets.LANES`, `OSINT_JOB_LANES`)
 
 ## Aperto
 | Task | Note |
@@ -59,6 +60,7 @@ Senza autorizzazione confermata non si possono lanciare job.
 | Autenticazione / cifratura delle chiavi | solo se l'app dovesse diventare multiutente |
 | Verificare con dati reali la calibrazione della confidenza (`scoring.CALIBRATION`) | oggi e' una stima ragionata |
 | Provare InternetDB, RDAP, HIBP, GitHub code search e i bucket con servizi reali | testati solo con risposte simulate |
+| Misurare i tempi dei job in parallelo con le fonti vere e rivedere le corsie | oggi provato solo con fonti finte |
 | Compilare la tabella "Team" nel README | |
 
 Le fonti ricevono un `Target` costruito dal profilo: `company`, `domain`, `website`, `github_org`, piu'

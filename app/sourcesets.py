@@ -25,6 +25,17 @@ SOURCE_GROUP = {"dorks": "passive", "public_emails": "passive", "github": "passi
                 "hibp": "passive",
                 "webhygiene": "active", "buckets": "active",  # contattano il sito o i provider cloud
                 "website": "active", "documents": "active", "demo": "test"}
+# Corsie di esecuzione dei job: le fonti che usano la stessa risorsa stanno nella stessa corsia (in sequenza), le
+# corsie diverse girano in parallelo. Le fonti non elencate (es. demo) stanno insieme nella corsia "other".
+LANES = {
+    "dorks": "search", "public_emails": "search", "filedorks": "search",              # stesso motore di ricerca
+    "website": "site", "webhygiene": "site", "documents": "site",                      # sito dell'azienda
+    "dns_mail": "dns", "rdap": "dns", "typosquat": "dns", "subdomains": "dns", "internetdb": "dns",
+    "github": "github", "github_secrets": "github",                                    # API di GitHub
+    "wayback": "archive", "commoncrawl": "archive",                                    # archivi web
+    "hunter": "saas", "hibp": "saas",                                                  # altre API a chiave
+    "buckets": "cloud",                                                                # provider cloud
+}
 REQUIRED_KEY = {"hunter": "hunter", "github_secrets": "github", "hibp": "hibp"}  # fonte -> chiave in apikeys senza la quale la fonte non funziona
 PRESET_PREFIX = "preset."
 MAX_PRESETS = 20

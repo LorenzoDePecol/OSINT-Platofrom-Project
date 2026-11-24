@@ -223,6 +223,7 @@ Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: 
 | `OSINT_FILEDORKS_MAX_QUERIES` / `_PER_CATEGORY` | tutte o 3 / 8 | query e risultati per categoria della fonte file dork |
 | `OSINT_INTERNETDB_MAX_IPS` / `OSINT_BUCKETS_MAX` / `OSINT_GHSECRETS_MAX_QUERIES` | 15 / 40 / 6 | limiti delle fonti InternetDB, storage cloud, segreti GitHub |
 | `OSINT_SUBDOMAINS_DEPTH` / `_RECURSE_MAX` / `_CT_PAGES` | 2 / 10 / 3 | ricorsione dei sottodomini e pagine Cert Spotter |
+| `OSINT_JOB_LANES` | 6 | corsie di fonti eseguite insieme in un job (1 = in sequenza) |
 | `HIBP_API_KEY` | - | alternativa alla chiave da Impostazioni |
 | `OSINT_NER` / `OSINT_NER_MODEL` | 1 / `it_core_news_sm` | NER locale facoltativo: `0` lo disattiva; modello spaCy |
 | `OSINT_SEARXNG_URL` / `OSINT_SEARXNG_DELAY` | in Docker `http://searxng:8080` / 3 | istanza SearXNG, pausa tra le query |
@@ -585,4 +586,25 @@ La fonte `subdomains` non dipende piu' da crt.sh soltanto:
 - **Non incluso**: brute force con wordlist (attivo, con rilevamento dei wildcard DNS) e seguire le catene CNAME.
 - Test: `tests/test_typosquat_subdomains.py`, con risposte simulate. Cert Spotter senza chiave ha limiti non
   documentati nelle fonti consultate: da provare dal vivo.
+
+## Job in corsie parallele (aggiornamento v16)
+Prima le fonti di un job giravano una dopo l'altra: il tempo era la somma dei tempi. Ora girano in **corsie**
+parallele (`jobs.lane_plan`, mappa `sourcesets.LANES`).
+- **Corsia = risorsa condivisa.** Le fonti che colpiscono lo stesso servizio stanno nella stessa corsia, in
+  sequenza, per non martellarlo e non scatenare rate limit o CAPTCHA: `search` (dorks, public_emails, filedorks:
+  stesso motore di ricerca), `site` (website, webhygiene, documents: sito dell'azienda), `dns` (dns_mail, rdap,
+  typosquat, subdomains, internetdb), `github`, `archive` (Wayback, Common Crawl), `saas` (Hunter, HIBP), `cloud`
+  (buckets). Le fonti non elencate (demo, fonti di prova) stanno insieme in `other`.
+- Il job dura circa quanto la corsia piu' lenta, non la somma. Non ho misurato i tempi reali sulle fonti vere.
+- **`OSINT_JOB_LANES`**: corsie eseguibili insieme (default 6); `1` = tutto in sequenza nell'ordine scelto
+  dall'utente (comportamento precedente).
+- **Risultati deterministici**: le persone si uniscono nell'ordine delle fonti del job, non in quello di
+  completamento (chi e' il record principale di una persona fusa non dipende da chi finisce prima); gli errori
+  sono elencati nello stesso ordine; il suggerimento di formato email viene dalla prima fonte che ne ha uno.
+- **Scritture in DB**: salvataggio delle persone e deduplicazione sotto un blocco unico; l'avanzamento di ogni
+  fonte scrive per conto suo (SQLite in WAL con `busy_timeout`).
+- **Annullamento**: ferma tutte le corsie (le fonti in coda diventano "saltata"); un job eliminato mentre gira
+  fa uscire le corsie senza errori.
+- Una fonte nuova va aggiunta a `sourcesets.LANES` (un test lo verifica), altrimenti finisce in `other`.
+- La pagina del job mostra gia' piu' fonti "in corso" insieme (tabella per fonte, aggiornata in tempo reale).
 

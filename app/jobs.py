@@ -13,11 +13,13 @@ La UI riceve gli aggiornamenti via Server-Sent Events (`GET /jobs/{id}/events`, 
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
-from . import companies, dedupe, emailgen, roles
+from . import companies, dedupe, emailgen, roles, sourcesets
 from .db import connect
 from .sources import REGISTRY, Cancelled, Person, Target
 
@@ -159,8 +161,91 @@ def _run_source(job_id: int, name: str, target: Target) -> tuple[str, list[Perso
     return "ok", box.get("people", [])
 
 
+def lane_plan(names: list[str], workers: int) -> list[list[str]]:
+    """Raggruppa le fonti in corsie da eseguire in parallelo, ciascuna in ordine.
+
+    Le fonti che usano la stessa risorsa (motore di ricerca, sito dell'azienda, DNS e certificati, servizi di
+    terzi) stanno nella stessa corsia, cosi' non si martella lo stesso servizio. Con `workers` <= 1 e' una sola
+    corsia nell'ordine scelto dall'utente (comportamento sequenziale). Le fonti senza corsia stanno insieme.
+    """
+    if workers <= 1:
+        return [list(names)]
+    lanes: dict[str, list[str]] = {}
+    for n in names:
+        lanes.setdefault(sourcesets.LANES.get(n, "other"), []).append(n)
+    return list(lanes.values())
+
+
+def lane_workers() -> int:
+    """Corsie eseguibili insieme (OSINT_JOB_LANES, default 6; 1 = tutto in sequenza)."""
+    try:
+        return max(1, int(os.environ.get("OSINT_JOB_LANES", "6")))
+    except ValueError:
+        return 6
+
+
+class _Run:
+    """Stato condiviso tra le corsie di un job: risultati per fonte, in ordine di fonte, e blocco per il DB."""
+
+    def __init__(self, job_id: int, names: list[str]):
+        self.job_id, self.names = job_id, names
+        self.lock = threading.Lock()
+        self.people: dict[str, list[Person]] = {}
+        self.errors: dict[str, str] = {}
+        self.hints: dict[str, str | None] = {}
+        self.ok: set[str] = set()
+        self.found = 0
+        self.cancelled = False
+        self.gone = False  # job eliminato mentre girava
+
+    def raw(self) -> list[Person]:
+        """Risultati di tutte le fonti finite, nell'ordine delle fonti (non in quello di completamento)."""
+        return [p if p.source else replace(p, source=n) for n in self.names for p in self.people.get(n, [])]
+
+
+def _run_lane(run: _Run, company, lane: list[str]) -> None:
+    job_id = run.job_id
+    for i, name in enumerate(lane):
+        if run.cancelled or _cancel_requested(job_id):
+            run.cancelled = True
+            return
+        if get_job(job_id) is None:
+            run.gone = True
+            return
+        target = Target(company["name"], company["domain"], website=company["website"],
+                        github_org=company["github_org"],
+                        cancelled=lambda: _cancel_requested(job_id), progress=_progress(job_id, name))
+        _set_source(job_id, name, "running")
+        outcome, result = _run_source(job_id, name, target)
+        if outcome == "cancelled":
+            _set_source(job_id, name, "cancelled")
+            run.cancelled = True
+            return
+        if outcome == "error":
+            msg = f"{type(result).__name__}: {result}"
+            with run.lock:
+                run.errors[name] = f"{name}: {msg}"
+            _set_source(job_id, name, "failed", error=msg[:500])
+            continue
+        try:
+            with run.lock:  # DB e deduplicazione: una corsia alla volta
+                run.people[name] = result
+                run.ok.add(name)
+                run.hints[name] = target.options.get("pattern_hint")
+                run.found = _store_people(job_id, run.raw())
+                _store_findings(job_id, name, target.findings)
+            extra = {"note": f"{len(target.findings)} informazioni sull'organizzazione"} if target.findings else {}
+            _set_source(job_id, name, "done", found=len(result), **extra)  # senza: resta l'ultimo avanzamento
+        except sqlite3.IntegrityError:  # il job e' stato eliminato nel frattempo: niente da salvare
+            run.gone = True
+            return
+
+
 def run_job(job_id: int) -> None:
-    """Esegue il job (bloccante). Ogni fonte che fallisce viene registrata senza fermare le altre."""
+    """Esegue il job (bloccante). Ogni fonte che fallisce viene registrata senza fermare le altre.
+
+    Le fonti girano in corsie parallele (vedi `lane_plan`); i risultati si uniscono nell'ordine delle fonti.
+    """
     with connect() as c:
         started = c.execute(
             "UPDATE jobs SET status='running', started_at=datetime('now')"
@@ -172,41 +257,27 @@ def run_job(job_id: int) -> None:
     if company is None:  # profilo eliminato nel frattempo
         _finish(job_id, "failed", "Profilo eliminato")
         return
-    errors: list[str] = []
-    ok_sources = 0
-    found = 0
-    raw: list[Person] = []  # risultati grezzi di tutte le fonti: in DB va la versione deduplicata
-    hint: str | None = None
-    for name in job["sources"].split(","):
-        if _cancel_requested(job_id):
-            _cancel(job_id, errors, found)
-            return
-        target = Target(company["name"], company["domain"], website=company["website"],
-                        github_org=company["github_org"],
-                        cancelled=lambda: _cancel_requested(job_id), progress=_progress(job_id, name))
-        _set_source(job_id, name, "running")
-        outcome, result = _run_source(job_id, name, target)
-        hint = hint or target.options.get("pattern_hint")
-        if outcome == "cancelled":
-            _set_source(job_id, name, "cancelled")
-            _cancel(job_id, errors, found)
-            return
-        if outcome == "error":
-            msg = f"{type(result).__name__}: {result}"
-            errors.append(f"{name}: {msg}")
-            _set_source(job_id, name, "failed", error=msg[:500])
-            continue
-        ok_sources += 1
-        raw += [p if p.source else replace(p, source=name) for p in result]
-        found = _store_people(job_id, raw)
-        _store_findings(job_id, name, target.findings)
-        extra = {"note": f"{len(target.findings)} informazioni sull'organizzazione"} if target.findings else {}
-        _set_source(job_id, name, "done", found=len(result), **extra)  # senza: resta l'ultimo avanzamento
-    status = "done" if ok_sources else "failed"
-    if ok_sources:
+    names = job["sources"].split(",")
+    run = _Run(job_id, names)
+    lanes = lane_plan(names, lane_workers())
+    if len(lanes) == 1:
+        _run_lane(run, company, lanes[0])
+    else:
+        with ThreadPoolExecutor(max_workers=min(len(lanes), lane_workers()), thread_name_prefix=f"job{job_id}-lane") as pool:
+            for future in [pool.submit(_run_lane, run, company, lane) for lane in lanes]:
+                future.result()
+    if run.gone:
+        return
+    errors = [run.errors[n] for n in names if n in run.errors]
+    if run.cancelled or _cancel_requested(job_id):
+        _cancel(job_id, errors, run.found)
+        return
+    hint = next((run.hints[n] for n in names if run.hints.get(n)), None)
+    status = "done" if run.ok else "failed"
+    if run.ok:
         infer_email_pattern(job_id, company["id"], hint)
         analyze(job_id)
-    _finish(job_id, status, "; ".join(errors), found)
+    _finish(job_id, status, "; ".join(errors), run.found)
 
 
 def _cancel(job_id: int, errors: list[str], found: int) -> None:
