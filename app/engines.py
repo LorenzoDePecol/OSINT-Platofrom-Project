@@ -11,6 +11,9 @@ from __future__ import annotations
 
 import json
 import os
+import random
+import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from urllib.parse import parse_qs, urlparse
 
@@ -168,16 +171,23 @@ class SearXng:
 
     id, label = "searxng", "SearXNG (self-hosted, senza chiave)"
     DEFAULT_ENGINES = "google cse,yahoo,bing,duckduckgo"
+    quota_free = True  # nessuna quota: la fonte dork puo' usare tutte le varianti di query
 
-    def __init__(self, url: str):
+    def __init__(self, url: str, sleep: Callable[[float], None] = time.sleep):
         url = url.strip().rstrip("/")
         if urlparse(url).scheme not in ("http", "https") or not urlparse(url).netloc:
             raise EngineError("SearXNG: l'URL dell'istanza deve iniziare con http:// o https://")
         self.url = url
+        self._sleep = sleep
 
     @property
     def delay(self) -> float:
         return float(os.environ.get("OSINT_SEARXNG_DELAY", "3"))
+
+    @property
+    def pages(self) -> int:
+        """Pagine di risultati lette per ogni query (OSINT_SEARXNG_PAGES, default 3, minimo 1)."""
+        return max(1, int(os.environ.get("OSINT_SEARXNG_PAGES", "3")))
 
     @property
     def upstream(self) -> list[str]:
@@ -185,10 +195,34 @@ class SearXng:
         return [e.strip() for e in raw.split(",") if e.strip()]
 
     def search(self, query: str) -> list[Hit]:
+        """Legge fino a `pages` pagine; si ferma alla prima che non porta URL nuovi.
+
+        Un errore sulla prima pagina viene sollevato; sulle successive si tengono i risultati gia' raccolti
+        (i motori a monte tendono a bloccare proprio quando le richieste aumentano).
+        """
+        hits: list[Hit] = []
+        seen: set[str] = set()
+        for page in range(1, self.pages + 1):
+            if page > 1:
+                self._sleep(self.delay + random.uniform(0, 0.5))
+            try:
+                page_hits = self._page(query, page)
+            except EngineError:
+                if page == 1:
+                    raise
+                break
+            new = [h for h in page_hits if h.url not in seen]
+            if not new:
+                break
+            seen.update(h.url for h in new)
+            hits += new
+        return hits
+
+    def _page(self, query: str, page: int) -> list[Hit]:
         upstream = self.upstream
         try:
             resp = requests.get(f"{self.url}/search",
-                                params={"q": query, "format": "json", "pageno": 1, "safesearch": 0,
+                                params={"q": query, "format": "json", "pageno": page, "safesearch": 0,
                                         "engines": ",".join(upstream)},
                                 headers={"Accept": "application/json", "User-Agent": USER_AGENT}, timeout=TIMEOUT)
         except requests.RequestException as e:
@@ -327,6 +361,7 @@ class Cached:
         self.engine = engine
         self.id = getattr(engine, "id", type(engine).__name__)
         self.label = getattr(engine, "label", self.id)
+        self.quota_free = getattr(engine, "quota_free", False)
         self.from_cache = False
 
     @property

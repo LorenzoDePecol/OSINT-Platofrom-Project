@@ -210,7 +210,8 @@ Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: 
 | Variabile | Default | Uso |
 |---|---|---|
 | `OSINT_DB` | `data/osint.db` | file SQLite |
-| `OSINT_DORK_MAX_QUERIES` / `OSINT_DORK_DELAY` | 3 / 4 | query dork per job, pausa con DuckDuckGo |
+| `OSINT_DORK_MAX_QUERIES` / `OSINT_DORK_DELAY` | 3 con le API, tutte (6) con SearXNG / 4 | query dork per job, pausa con DuckDuckGo |
+| `OSINT_SEARXNG_PAGES` | 3 | pagine di risultati lette per ogni query SearXNG (stop alla prima senza URL nuovi) |
 | `OSINT_EMAIL_MAX_QUERIES` | 2 | query della fonte email pubbliche |
 | `OSINT_CACHE_HOURS` | 24 | validita' cache ricerche (0 = off) |
 | `OSINT_WEBSITE_MAX_PAGES` / `OSINT_WEBSITE_DELAY` | 8 / 1 | crawling del sito |
@@ -264,6 +265,17 @@ fonte dork -> engines.SearXng -> GET {url}/search?q=...&format=json -> SearXNG -
   interrogato. Se **tutti** sono in `unresponsive_engines` (CAPTCHA, accesso negato, timeout) la fonte fallisce con
   un errore chiaro; se almeno uno ha risposto, 0 risultati e' una risposta valida (azienda senza profili indicizzati).
 - **Errori chiari** anche per istanza non raggiungibile, JSON non abilitato (403) e limiter attivo (429).
+- **Paginazione** (`OSINT_SEARXNG_PAGES`, default 3): ogni query legge piu' pagine, con la pausa
+  `OSINT_SEARXNG_DELAY` tra una pagina e l'altra, e si ferma alla prima pagina senza URL nuovi. Un errore dopo
+  la prima pagina non fa perdere i risultati gia' raccolti. La cache salva tutte le pagine della query insieme.
+  Misura (query neutra `site:github.com osint`): 35 risultati unici con 1 pagina, 81 con 3.
+- **Numero di query**: SearXNG non ha quota (`quota_free`), quindi la fonte dork usa tutte le 6 varianti
+  (LinkedIn, Xing, ruoli in inglese e in italiano); con le API resta a 3 per non consumare il piano gratuito.
+  `OSINT_DORK_MAX_QUERIES` vale per tutti i motori se impostata.
+- **Perche' pochi risultati**: dipende dai motori a monte, non da un limite di SearXNG. Misura del 24/11:
+  Yahoo 7 risultati per pagina (pagine successive ok), Bing 10 solo in pagina 1 e senza `site:`, Google CSE 20
+  ma sospeso da SearXNG per 180 s quando Google rileva "unusual traffic" dalla rete, DuckDuckGo CAPTCHA.
+  Piu' pagine e piu' query = piu' richieste dalla stessa rete = piu' blocchi: per questo pause e cache restano.
 
 Prova sull'istanza (SearXNG 2026.11.23, rete di sviluppo, 24/11/2026), query `site:github.com searxng`:
 

@@ -13,7 +13,8 @@ Il motore (SerpAPI, Brave, Google CSE, SearXNG o DuckDuckGo) si sceglie dalla pa
 Le risposte restano in cache per OSINT_CACHE_HOURS ore (default 24): rilanciare un job non consuma quota.
 Variabili d'ambiente opzionali:
   OSINT_DORK_DELAY        secondi tra le query con DuckDuckGo (default 4)
-  OSINT_DORK_MAX_QUERIES  numero massimo di query per job (default 3)
+  OSINT_DORK_MAX_QUERIES  numero massimo di query per job (default 3 con i motori a quota, tutte le varianti
+                          con i motori senza quota come SearXNG)
 """
 from __future__ import annotations
 
@@ -77,8 +78,18 @@ def build_queries(company: str, max_queries: int) -> list[str]:
         f'{base} (manager OR director OR head OR responsabile)',
         f'{base} (engineer OR developer OR analyst OR ingegnere OR sviluppatore)',
         f'{base} (sales OR marketing OR hr OR finance OR amministrazione)',
+        f'{base} (tecnico OR impiegato OR addetto OR specialista OR consulente OR operatore)',
     ]
     return variants[:max_queries]
+
+
+def max_queries(engine) -> int:
+    """Query per job: OSINT_DORK_MAX_QUERIES se impostata; altrimenti tutte le varianti con un motore senza quota
+    (SearXNG) e 3 con i motori a quota (SerpAPI, Brave...), per non consumare il piano gratuito."""
+    env = os.environ.get("OSINT_DORK_MAX_QUERIES")
+    if env:
+        return max(1, int(env))
+    return len(build_queries("x", 99)) if getattr(engine, "quota_free", False) else 3
 
 
 class DorkSource:
@@ -91,7 +102,7 @@ class DorkSource:
 
     def search(self, target: Target) -> list[Person]:
         engine = engines.Cached(self._engine or engines.active_engine())
-        max_q = int(os.environ.get("OSINT_DORK_MAX_QUERIES", "3"))
+        max_q = max_queries(engine)
         found: dict[tuple[str, str], Person] = {}
         queries = build_queries(target.company, max_q)
         for i, query in enumerate(queries):
