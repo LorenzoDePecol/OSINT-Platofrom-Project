@@ -1,11 +1,11 @@
-<h2>2. Dipendenti trovati ({{ people|length }})</h2>
+<h2>Dipendenti trovati ({{ people|length }})</h2>
 <form hx-post="/emails" hx-target="#emails">
   <input type="hidden" name="domain" value="{{ domain }}">
   <table>
     <tr><th></th><th>Nome</th><th>Ruolo</th><th>Fonte</th></tr>
     {% for p in people %}
     <tr><td><input type="checkbox" name="names" value="{{ p.first }}|{{ p.last }}" checked></td>
-        <td>{{ p.full_name }}</td><td>{{ p.role }}</td><td>{{ p.source }}</td></tr>
+        <td>{{ p.first }} {{ p.last }}</td><td>{{ p.role }}</td><td>{{ p.source }}</td></tr>
     {% endfor %}
   </table>
   <fieldset><legend>Formati email</legend>

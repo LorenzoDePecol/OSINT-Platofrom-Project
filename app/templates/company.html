@@ -24,18 +24,31 @@
 </section>
 
 <section>
-  <h2>Ricerca dipendenti</h2>
-  <form hx-post="/companies/{{ c.id }}/search" hx-target="#people" hx-indicator="#spin">
+  <h2>Nuovo job di ricerca</h2>
+  <form hx-post="/companies/{{ c.id }}/jobs" hx-target="#job-msg">
     <fieldset><legend>Fonti</legend>
       {% for s in sources %}
       <label class="inline"><input type="checkbox" name="sources" value="{{ s.name }}" checked> {{ s.label }}</label>
       {% endfor %}
     </fieldset>
-    <button {{ "disabled" if not c.authorized }}>Cerca dipendenti</button>
-    <span id="spin" class="htmx-indicator">in corso&hellip;</span>
-    {% if not c.authorized %}<p class="err">Conferma l'autorizzazione nel profilo per abilitare la ricerca.</p>{% endif %}
+    <button {{ "disabled" if not c.authorized }}>Avvia job</button>
+    <div id="job-msg"></div>
+    {% if not c.authorized %}<p class="err">Conferma l'autorizzazione nel profilo per abilitare i job.</p>{% endif %}
   </form>
 </section>
-<section id="people"></section>
-<section id="emails"></section>
+<section>
+  <h2>Storico job</h2>
+  {% if jobs %}
+  <table>
+    <tr><th>#</th><th>Stato</th><th>Fonti</th><th>Persone</th><th>Creato (UTC)</th></tr>
+    {% for j in jobs %}
+    <tr>
+      <td><a href="/jobs/{{ j.id }}">#{{ j.id }}</a></td>
+      <td><span class="badge st-{{ j.status }}">{{ status_label[j.status] }}</span></td>
+      <td>{{ j.sources.replace(",", ", ") }}</td><td>{{ j.found }}</td><td>{{ j.created_at }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">Nessun job eseguito.</p>{% endif %}
+</section>
 {% endblock %}

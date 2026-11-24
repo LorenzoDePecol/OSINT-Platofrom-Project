@@ -1,0 +1,28 @@
+<div id="job-body"
+     {% if active %}hx-get="/jobs/{{ job.id }}/body" hx-trigger="every 2s" hx-target="#job-body" hx-swap="outerHTML"{% endif %}>
+  <p>
+    <span class="badge st-{{ job.status }}">{{ status_label[job.status] }}</span>
+    Fonti: <code>{{ job.sources.replace(",", ", ") }}</code> &middot; persone trovate: {{ job.found }}
+  </p>
+  <p class="muted">
+    creato {{ job.created_at }} UTC
+    {% if job.started_at %}&middot; avviato {{ job.started_at }}{% endif %}
+    {% if job.finished_at %}&middot; terminato {{ job.finished_at }}{% endif %}
+  </p>
+  {% if job.error %}<p class="err">Errori: {{ job.error }}</p>{% endif %}
+
+  <div class="actions">
+    {% if active %}
+    <form method="post" action="/jobs/{{ job.id }}/cancel"><button class="danger">Annulla job</button></form>
+    {% else %}
+    <form method="post" action="/jobs/{{ job.id }}/rerun"><button>Rilancia con le stesse fonti</button></form>
+    {% endif %}
+  </div>
+
+  {% if people %}
+  {% set domain = c.domain %}
+  {% include "_people.html" %}
+  {% elif not active %}
+  <p class="muted">Nessun dipendente trovato.</p>
+  {% endif %}
+</div>

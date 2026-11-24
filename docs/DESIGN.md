@@ -125,4 +125,9 @@ autorizzazione) e da ogni profilo lancia **job** di ricerca, con storico e risul
   valida e garantisce un profilo per dominio.
 - Autorizzazione: campo del profilo; l'endpoint di ricerca risponde 403 se non confermata.
 - Rotte: `/` (elenco), `POST /companies`, `/companies/{id}` (dettaglio), `/companies/{id}/edit|delete|search`.
-- Prossimo: job persistenti (A), esecuzione asincrona con progresso (B), risultati salvati (C): vedi `docs/ROADMAP.md`.
+- Job (`app/jobs.py`): `POST /companies/{id}/jobs` crea il job e lo esegue in background (thread); stati
+  `pending -> running -> done | failed | cancelled`. Una fonte che fallisce viene registrata in `jobs.error` senza fermare
+  le altre; il job e' `failed` solo se falliscono tutte. L'annullamento e' immediato per un job in attesa e, per uno in corso,
+  efficace tra una fonte e l'altra. All'avvio i job rimasti attivi vengono marcati `failed` (`recover_interrupted`).
+  Le persone trovate stanno in `job_people`. La pagina `/jobs/{id}` fa polling ogni 2 s finche' il job e' attivo.
+- Prossimo: progresso in tempo reale (B), email salvate e conferma/scarto (C): vedi `docs/ROADMAP.md`.

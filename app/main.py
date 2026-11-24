@@ -1,18 +1,27 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from html import escape
 from pathlib import Path
 
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import companies, emailgen, validator
-from .sources import REGISTRY, Target, run_sources
+from . import companies, emailgen, jobs, validator
+from .sources import REGISTRY
 
 BASE = Path(__file__).parent
-app = FastAPI(title="OSINT Platform")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    jobs.recover_interrupted()  # job rimasti attivi dopo un riavvio
+    yield
+
+
+app = FastAPI(title="OSINT Platform", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
 
@@ -68,7 +77,7 @@ def company_detail(request: Request, company_id: int):
     return templates.TemplateResponse(
         request, "company.html",
         {"c": _company_or_404(company_id), "sources": REGISTRY.values(),
-         "patterns": list(emailgen.PATTERNS)},
+         "jobs": jobs.list_jobs(company_id), "status_label": jobs.STATUS_LABEL},
     )
 
 
@@ -97,18 +106,68 @@ def delete_company(company_id: int):
     return RedirectResponse("/", status_code=303)
 
 
-# ---- ricerca (verra' sostituita dai job persistenti: vedi docs/ROADMAP.md) -----
+# ---- job di ricerca ---------------------------------------------------------
 
-@app.post("/companies/{company_id}/search", response_class=HTMLResponse)
-def search(request: Request, company_id: int, sources: list[str] = Form(default=[])):
-    c = _company_or_404(company_id)
-    if not c["authorized"]:
-        return _error("Il profilo non risulta autorizzato: modifica il profilo e conferma l'autorizzazione.", 403)
-    people = run_sources(sources, Target(c["name"], c["domain"]))
-    return templates.TemplateResponse(
-        request, "_people.html",
-        {"people": people, "domain": c["domain"], "patterns": list(emailgen.PATTERNS)},
-    )
+def _job_or_404(job_id: int):
+    j = jobs.get_job(job_id)
+    if j is None:
+        raise HTTPException(404, "Job non trovato")
+    return j
+
+
+def _job_context(job) -> dict:
+    return {
+        "job": job,
+        "c": companies.get_company(job["company_id"]),
+        "people": jobs.job_people(job["id"]),
+        "active": job["status"] in jobs.ACTIVE,
+        "status_label": jobs.STATUS_LABEL,
+        "patterns": list(emailgen.PATTERNS),
+    }
+
+
+@app.post("/companies/{company_id}/jobs", response_class=HTMLResponse)
+def create_job(company_id: int, background: BackgroundTasks, sources: list[str] = Form(default=[])):
+    _company_or_404(company_id)
+    try:
+        job_id = jobs.create_job(company_id, sources)
+    except PermissionError as e:
+        return _error(str(e), 403)
+    except jobs.JobError as e:
+        return _error(str(e))
+    background.add_task(jobs.run_job, job_id)
+    return HTMLResponse("", headers={"HX-Redirect": f"/jobs/{job_id}"})
+
+
+@app.get("/jobs/{job_id}", response_class=HTMLResponse)
+def job_detail(request: Request, job_id: int):
+    return templates.TemplateResponse(request, "job.html", _job_context(_job_or_404(job_id)))
+
+
+@app.get("/jobs/{job_id}/body", response_class=HTMLResponse)
+def job_body(request: Request, job_id: int):
+    """Frammento aggiornato dal polling htmx finche' il job e' attivo."""
+    return templates.TemplateResponse(request, "_job_body.html", _job_context(_job_or_404(job_id)))
+
+
+@app.post("/jobs/{job_id}/cancel")
+def cancel_job(job_id: int):
+    _job_or_404(job_id)
+    jobs.request_cancel(job_id)
+    return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+
+
+@app.post("/jobs/{job_id}/rerun")
+def rerun_job(job_id: int, background: BackgroundTasks):
+    _job_or_404(job_id)
+    try:
+        new_id = jobs.rerun(job_id)
+    except PermissionError as e:
+        raise HTTPException(403, str(e)) from e
+    except jobs.JobError as e:
+        raise HTTPException(400, str(e)) from e
+    background.add_task(jobs.run_job, new_id)
+    return RedirectResponse(f"/jobs/{new_id}", status_code=303)
 
 
 @app.post("/emails", response_class=HTMLResponse)

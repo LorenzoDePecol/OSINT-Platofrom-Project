@@ -15,3 +15,6 @@ textarea{width:100%;box-sizing:border-box;padding:.4rem;font-family:inherit}
 button.danger{background:#b91c1c;margin-top:.5rem}
 header h1 a{color:#fff;text-decoration:none}
 details summary{cursor:pointer;color:#2563eb;margin:.5rem 0}
+.badge{display:inline-block;padding:.1rem .6rem;border-radius:999px;font-size:.8rem;background:#e2e8f0}
+.st-running,.st-pending{background:#fef3c7}.st-done{background:#dcfce7}.st-failed{background:#fee2e2}.st-cancelled{background:#e2e8f0}
+.actions{display:flex;gap:.5rem;margin:.5rem 0}.actions button.danger{margin-top:0}

@@ -17,14 +17,14 @@ Senza autorizzazione confermata non si possono lanciare job.
 - [x] Validazione sintassi e MX
 - [x] Fonte `demo` (dati fittizi)
 - [x] Docker Compose, CI, guida contributori
+- [x] **Job persistenti** (task A): creazione dal profilo, stati pending/running/done/failed/cancelled, annullamento, rilancio, storico, persone trovate salvate (`job_people`), polling dalla UI, recupero dei job interrotti da un riavvio
 - [x] **Persistenza SQLite + profili azienda** (crea / modifica / elimina, normalizzazione dominio, autorizzazione), volume Docker per i dati
 
 ## Da fare
 | # | Task | Area / file | Note |
 |---|---|---|---|
-| A | **Job persistenti**: tabella `jobs` (company_id, fonti, stato, timestamp), avvio/annullamento/rilancio dalla UI, storico per profilo | `app/db.py`, `app/jobs.py`, template | **prossimo step**; sostituisce la ricerca sincrona attuale |
-| B | **Esecuzione asincrona + progresso (SSE)** dei job | `app/jobs.py`, `app/main.py` | dipende da A |
-| C | Salvataggio risultati: tabelle `people` ed `emails` collegate al job, tabella modificabile (scarta/conferma) | `app/db.py`, template | dipende da A |
+| B | **Progresso in tempo reale (SSE)** al posto del polling; progresso per fonte; annullamento anche durante una singola fonte | `app/jobs.py`, `app/main.py` | i job girano gia' in un thread, ma l'annullamento agisce solo tra una fonte e l'altra |
+| C | Email salvate (tabella `emails` collegata a `job_people`), tabella modificabile (scarta/conferma) | `app/db.py`, template | le persone dei job sono gia' salvate (`job_people`); mancano email e conferma/scarto |
 | 1 | Fonte **dork** su motori di ricerca (LinkedIn indicizzato, Xing) + parser "Nome Cognome - Ruolo - Azienda" | `app/sources/dorks.py` | **[parallelo]** rate limit, cache, opzione API SerpAPI/Bing |
 | 2 | Fonte **sito aziendale** (usa il `website` del profilo; team/contatti, robots.txt) | `app/sources/website.py` | **[parallelo]** |
 | 3 | Fonte **GitHub** (membri org, autori commit) | `app/sources/github.py` | **[parallelo]** token in `.env` |

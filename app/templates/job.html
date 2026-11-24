@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Job #{{ job.id }} - {{ c.name }}{% endblock %}
+{% block content %}
+<p><a href="/companies/{{ c.id }}">&larr; {{ c.name }}</a></p>
+<section>
+  <h2>Job #{{ job.id }} <span class="muted">{{ c.name }} &middot; {{ c.domain }}</span></h2>
+  {% include "_job_body.html" %}
+</section>
+<section id="emails"></section>
+{% endblock %}
