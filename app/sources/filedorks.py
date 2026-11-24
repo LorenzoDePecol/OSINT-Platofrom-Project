@@ -1,7 +1,8 @@
 """Fonte "file dork": file riconducibili all'azienda indicizzati dai motori di ricerca.
 
 Passiva: si interroga solo il motore attivo (SearXNG, SerpAPI, Brave, Google CSE) con operatori tipo
-`site:dominio ext:sql`. **Nessun file viene scaricato**: restano URL, titolo e snippet restituiti dal motore.
+`site:dominio ext:sql`. **Nessun file viene scaricato dalla ricerca**: restano URL, titolo e snippet restituiti dal motore (gli URL
+sono registrati come file trovati; il contenuto si scarica solo a mano dalla pagina del job, vedi `app/files.py`).
 La fonte `documents` legge gli autori dei documenti; questa segnala *quali file non dovrebbero essere pubblici*.
 
 Categorie (gravita' decisa dalla CLASSIFICAZIONE dell'URL trovato, non dalla query: i motori restituiscono
@@ -138,6 +139,7 @@ class FileDorksSource:
                 cat = classify(hit, target.domain, target.company)
                 if url and cat:
                     found.setdefault(cat, {}).setdefault(url, hit)
+                    target.add_file(url, hit.title or url, cat, CATEGORIES[cat][1])
         total = 0
         for cat, (label, severity, advice) in CATEGORIES.items():
             hits = found.get(cat, {})

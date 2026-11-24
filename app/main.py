@@ -25,6 +25,7 @@ from . import (
     emails,
     engines,
     export,
+    files,
     jobs,
     ner,
     report,
@@ -236,6 +237,9 @@ def _job_context(job) -> dict:
                            list(emailgen.PATTERNS)[:2],
         "people": jobs.job_people(job["id"]),
         "findings": jobs.job_findings(job["id"]),
+        "files": files.list_files(job["id"]),
+        "file_msg": "",
+        "max_mb": round(files.max_file_bytes() / 1048576),
         "severity_label": jobs.SEVERITY_LABEL,
         "finding_kind": jobs.FINDING_KIND,
         "job_sources": jobs.job_sources(job["id"]),
@@ -329,6 +333,99 @@ async def job_events(request: Request, job_id: int):
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---- file trovati: scarico su richiesta e anteprima sicura ------------------------------------------------
+
+def _file_or_404(file_id: int):
+    row = files.get_file(file_id)
+    if row is None:
+        raise HTTPException(404, "File non trovato")
+    return row
+
+
+def _files_fragment(request: Request, job_id: int, msg: str = "") -> HTMLResponse:
+    job = _job_or_404(job_id)
+    ctx = _job_context(job)
+    ctx["file_msg"] = msg
+    return templates.TemplateResponse(request, "_files.html", ctx)
+
+
+@app.post("/files/{file_id}/fetch", response_class=HTMLResponse)
+def fetch_file(request: Request, file_id: int):
+    """Scarica UN file, su richiesta esplicita dell'utente."""
+    row = _file_or_404(file_id)
+    try:
+        files.fetch(file_id)
+        msg = ""
+    except files.FileError as e:
+        msg = str(e)
+    return _files_fragment(request, row["job_id"], msg)
+
+
+@app.post("/jobs/{job_id}/files/fetch", response_class=HTMLResponse)
+def fetch_job_files(request: Request, job_id: int, file_ids: list[int] = Form(default=[])):
+    """Scarica i file selezionati (al massimo 20 alla volta), uno dopo l'altro."""
+    _job_or_404(job_id)
+    own = {f["id"]: f for f in files.list_files(job_id)}
+    ok, failed = 0, 0
+    for fid in file_ids[:20]:
+        if fid not in own or own[fid]["status"] == "downloaded":
+            continue
+        try:
+            files.fetch(fid)
+            ok += 1
+        except files.FileError:
+            failed += 1
+    msg = f"Scaricati: {ok}" + (f". Non scaricati: {failed} (vedi il motivo nella riga)" if failed else "")
+    if len(file_ids) > 20:
+        msg += ". Selezione limitata a 20 file per volta"
+    return _files_fragment(request, job_id, msg)
+
+
+@app.post("/files/{file_id}/delete", response_class=HTMLResponse)
+def delete_file_copy(request: Request, file_id: int):
+    row = _file_or_404(file_id)
+    files.delete_file(file_id)
+    return _files_fragment(request, row["job_id"], "Copia locale eliminata")
+
+
+@app.get("/files/{file_id}", response_class=HTMLResponse)
+def view_file(request: Request, file_id: int):
+    row = _file_or_404(file_id)
+    job = _job_or_404(row["job_id"])
+    return templates.TemplateResponse(request, "file.html", {
+        "f": row, "job": job, "c": companies.get_company(job["company_id"]), "name": files.display_name(row),
+        "p": files.preview(row), "severity_label": jobs.SEVERITY_LABEL})
+
+
+_FILE_HEADERS = {"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
+                 "Content-Security-Policy": "default-src 'none'; sandbox"}
+
+
+@app.get("/files/{file_id}/raw")
+def raw_file(file_id: int):
+    """Solo immagini riconosciute dai primi byte (PNG, JPEG, GIF, WebP); mai HTML ne' SVG."""
+    row = _file_or_404(file_id)
+    path = files.path_for(row["job_id"], file_id)
+    if row["status"] != "downloaded" or not files.is_image(row["kind"]) or not path.exists():
+        raise HTTPException(404, "Nessuna immagine da mostrare")
+    return FileResponse(path, media_type=files.IMAGE_TYPES[row["kind"]], headers=_FILE_HEADERS,
+                        content_disposition_type="inline")
+
+
+@app.get("/files/{file_id}/download")
+def download_file(file_id: int):
+    """Salva sul PC: sempre come download generico, mai interpretato dal browser."""
+    row = _file_or_404(file_id)
+    path = files.path_for(row["job_id"], file_id)
+    if row["status"] != "downloaded" or not path.exists():
+        raise HTTPException(404, "File non scaricato")
+    job = _job_or_404(row["job_id"])
+    audit.log("file_saved", companies.get_company(job["company_id"]),
+              f"job {row['job_id']}, file {file_id}, {row['size']} byte")
+    return FileResponse(path, media_type="application/octet-stream", filename=files.display_name(row),
+                        headers=_FILE_HEADERS)
 
 
 @app.post("/jobs/{job_id}/cancel")
@@ -429,11 +526,12 @@ def verify_emails(request: Request, job_id: int, background: BackgroundTasks):
 
 # ---- export (task 8) ---------------------------------------------------------------------------
 
-def _export(company, people, fmt: str, name: str, scope: str, findings: list[dict] | None = None) -> Response:
+def _export(company, people, fmt: str, name: str, scope: str, findings: list[dict] | None = None,
+            files: list[dict] | None = None) -> Response:
     if fmt in ("json", "csv"):  # l'esportazione porta i dati personali fuori dallo strumento: si registra
         audit.log("export", company, f"{scope}, {fmt}, {len(people)} persone")
     if fmt == "json":
-        body, media = export.to_json(company, people, scope, findings), "application/json"
+        body, media = export.to_json(company, people, scope, findings, files), "application/json"
     elif fmt == "csv":
         body, media = "\ufeff" + export.to_csv(company, people), "text/csv; charset=utf-8"  # BOM per Excel
     else:
@@ -447,7 +545,7 @@ def export_job(job_id: int, fmt: str, all: bool = False):  # ?all=1 include le e
     c = companies.get_company(_job_or_404(job_id)["company_id"])
     people = export.job_data(job_id, include_discarded=all)
     return _export(dict(c), people, fmt, f"osint-{c['domain']}-job{job_id}", f"job {job_id}",
-                   export.findings_data("id = ?", (job_id,)))
+                   export.findings_data("id = ?", (job_id,)), export.files_data("id = ?", (job_id,)))
 
 
 def _report(request: Request, company_id: int, job_id: int | None, nomi: bool) -> HTMLResponse:
@@ -474,7 +572,8 @@ def export_company(company_id: int, fmt: str, all: bool = False):
     c = _company_or_404(company_id)
     people = export.company_data(company_id, include_discarded=all)
     return _export(dict(c), people, fmt, f"osint-{c['domain']}", "profilo completo",
-                   export.findings_data("company_id = ?", (company_id,)))
+                   export.findings_data("company_id = ?", (company_id,)),
+                   export.files_data("company_id = ?", (company_id,)))
 
 
 # ---- impostazioni: motori di ricerca API --------------------------------------------------------

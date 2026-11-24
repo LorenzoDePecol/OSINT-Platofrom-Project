@@ -234,6 +234,7 @@ def _run_lane(run: _Run, company, lane: list[str]) -> None:
                 run.hints[name] = target.options.get("pattern_hint")
                 run.found = _store_people(job_id, run.raw())
                 _store_findings(job_id, name, target.findings)
+                _store_files(job_id, name, target.files)
             extra = {"note": f"{len(target.findings)} informazioni sull'organizzazione"} if target.findings else {}
             _set_source(job_id, name, "done", found=len(result), **extra)  # senza: resta l'ultimo avanzamento
         except sqlite3.IntegrityError:  # il job e' stato eliminato nel frattempo: niente da salvare
@@ -313,6 +314,15 @@ def _store_findings(job_id: int, source: str, findings: list) -> None:
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             [(job_id, source, f.kind, f.title[:300], f.detail[:2000], f.severity, f.url[:500],
               json.dumps(f.data, ensure_ascii=False, default=str)[:20000]) for f in findings])
+
+
+def _store_files(job_id: int, source: str, files: list) -> None:
+    if not files:
+        return
+    with connect() as c:
+        c.executemany("INSERT OR IGNORE INTO job_files (job_id, source, url, title, category, severity)"
+                      " VALUES (?, ?, ?, ?, ?, ?)",
+                      [(job_id, source, f.url, f.title, f.category, f.severity) for f in files])
 
 
 def job_findings(job_id: int) -> list[sqlite3.Row]:

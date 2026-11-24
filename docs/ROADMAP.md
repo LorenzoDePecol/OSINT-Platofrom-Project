@@ -50,6 +50,7 @@ Senza autorizzazione confermata non si possono lanciare job.
 - [x] **Confidenza calibrata** (`app/scoring.py`): famiglie di fonti indipendenti, motivi visibili
 - [x] **Eliminazione multipla** di job e profili, anche in corso o bloccati
 - [x] **Job in corsie parallele** (`jobs.lane_plan`, `sourcesets.LANES`, `OSINT_JOB_LANES`)
+- [x] **Scarico e anteprima dei file trovati** (`app/files.py`): su richiesta, protezione SSRF, anteprima come testo
 
 ## Aperto
 | Task | Note |

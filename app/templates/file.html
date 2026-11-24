@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} - OSINT Platform{% endblock %}
+{% block content %}
+<p><a href="/jobs/{{ job.id }}">&larr; Job #{{ job.id }} &middot; {{ c.name }}</a></p>
+<section>
+  <h2>{{ name }} <span class="badge sev-{{ f.severity }}">{{ severity_label[f.severity] }}</span></h2>
+  <p class="muted">Trovato da <b>{{ f.source }}</b>{% if f.category %} &middot; {{ f.category }}{% endif %}</p>
+  <p><code style="word-break:break-all">{{ f.url }}</code></p>
+  <table>
+    <tr><th>Stato</th><td>{{ f.status }}{% if f.error %} &middot; <span class="err">{{ f.error }}</span>{% endif %}</td></tr>
+    {% if f.status == "downloaded" %}
+    <tr><th>Dimensione</th><td>{{ f.size }} byte</td></tr>
+    <tr><th>Tipo riconosciuto dal contenuto</th><td>{{ f.kind }}</td></tr>
+    <tr><th>Tipo dichiarato dal server</th><td>{{ f.content_type }}</td></tr>
+    <tr><th>SHA-256</th><td><code style="word-break:break-all">{{ f.sha256 }}</code></td></tr>
+    <tr><th>Scaricato (UTC)</th><td>{{ f.downloaded_at }}</td></tr>
+    {% endif %}
+  </table>
+</section>
+{% if f.status == "downloaded" %}
+<section>
+  <div class="row">
+    <a class="badge" href="/files/{{ f.id }}/download">Salva sul PC</a>
+    <form method="post" action="/files/{{ f.id }}/delete" onsubmit="return confirm('Eliminare la copia scaricata?')"
+          style="display:inline"><button class="danger mini">Elimina copia</button></form>
+  </div>
+  <p class="muted">Anteprima sicura: il contenuto e' mostrato come testo, mai interpretato. Puo' contenere dati
+    personali o credenziali.</p>
+  {% if p.warning %}<p class="err">{{ p.warning }}</p>{% endif %}
+  {% for line in p.info %}<p class="muted">{{ line }}</p>{% endfor %}
+  {% if p.image %}
+  <img src="/files/{{ f.id }}/raw" alt="Anteprima dell'immagine" style="max-width:100%;border:1px solid #e2e8f0">
+  {% elif p.entries %}
+  <pre style="max-height:30rem;overflow:auto">{% for e in p.entries %}{{ e }}
+{% endfor %}</pre>
+  {% elif p.text %}
+  <pre style="max-height:40rem;overflow:auto;white-space:pre-wrap;word-break:break-word">{{ p.text }}</pre>
+  {% if p.truncated %}<p class="muted">Anteprima troncata: scarica il file per vederlo tutto.</p>{% endif %}
+  {% else %}<p class="muted">Nessuna anteprima disponibile.</p>{% endif %}
+</section>
+{% else %}
+<section><p class="muted">File non ancora scaricato: usa "Scarica" nell'elenco dei file del job.</p></section>
+{% endif %}
+{% endblock %}

@@ -66,7 +66,18 @@ def findings_data(where: str, args: tuple) -> list[dict]:
             for r in rows]
 
 
-def to_json(company: dict, people: list[dict], scope: str, findings: list[dict] | None = None) -> str:
+def files_data(where: str, args: tuple) -> list[dict]:
+    """File trovati (indirizzo e stato: mai il contenuto) dei job selezionati."""
+    with connect() as c:
+        rows = c.execute(f"SELECT f.* FROM job_files f JOIN jobs j ON j.id = f.job_id WHERE j.{where}"
+                         " ORDER BY f.job_id, f.id", args).fetchall()
+    return [{"job": r["job_id"], "source": r["source"], "url": r["url"], "title": r["title"],
+             "category": r["category"], "severity": r["severity"], "status": r["status"], "size": r["size"],
+             "sha256": r["sha256"], "kind": r["kind"]} for r in rows]
+
+
+def to_json(company: dict, people: list[dict], scope: str, findings: list[dict] | None = None,
+            files: list[dict] | None = None) -> str:
     return json.dumps({
         "exported_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "scope": scope,
@@ -74,6 +85,7 @@ def to_json(company: dict, people: list[dict], scope: str, findings: list[dict] 
                                             "email_pattern_source", "auth_note")},
         "people": people,
         "findings": findings or [],
+        "files": files or [],
     }, ensure_ascii=False, indent=2)
 
 
