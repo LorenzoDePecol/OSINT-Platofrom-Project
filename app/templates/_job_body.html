@@ -10,6 +10,7 @@
     {% if job.finished_at %}&middot; terminato {{ job.finished_at }}{% endif %}
   </p>
   {% if job.error %}<p class="err">Errori: {{ job.error }}</p>{% endif %}
+  {% if job.pattern_note %}<p class="ok">Email: {{ job.pattern_note }}</p>{% endif %}
 
   <div class="actions">
     {% if active %}

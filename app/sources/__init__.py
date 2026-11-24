@@ -2,10 +2,14 @@ from .base import Cancelled, Person, Source, SourceError, Target
 from .demo import DemoSource
 from .dorks import DorkSource
 from .github import GithubSource
+from .hunter import HunterSource
+from .public_emails import PublicEmailsSource
 from .website import WebsiteSource
 
 # Per aggiungere una fonte: creare un modulo in app/sources/ e registrarla qui.
-REGISTRY: dict[str, Source] = {s.name: s for s in (DemoSource(), DorkSource(), WebsiteSource(), GithubSource())}
+REGISTRY: dict[str, Source] = {s.name: s for s in (
+    DemoSource(), DorkSource(), WebsiteSource(), GithubSource(), PublicEmailsSource(), HunterSource(),
+)}
 
 
 def run_sources(names: list[str], target: Target) -> list[Person]:

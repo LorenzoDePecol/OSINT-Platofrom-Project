@@ -96,6 +96,7 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("companies", "email_pattern", "TEXT NOT NULL DEFAULT ''"),
     ("companies", "email_pattern_source", "TEXT NOT NULL DEFAULT ''"),  # manual / inferred
     ("job_people", "email", "TEXT NOT NULL DEFAULT ''"),  # email pubblica collegata al nome
+    ("jobs", "pattern_note", "TEXT NOT NULL DEFAULT ''"),  # formato email dedotto al termine del job
 )
 _ready: set[str] = set()  # DB gia' inizializzati in questo processo
 

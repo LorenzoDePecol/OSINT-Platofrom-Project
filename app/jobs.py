@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from . import companies
+from . import companies, emailgen
 from .db import connect
 from .sources import REGISTRY, Target
 
@@ -109,13 +109,35 @@ def run_job(job_id: int) -> None:
         found += len(people)
         with connect() as c:
             c.executemany(
-                "INSERT INTO job_people (job_id, first, last, role, source, url, confidence)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                [(job_id, p.first, p.last, p.role, p.source or name, p.url, p.confidence)
+                "INSERT INTO job_people (job_id, first, last, role, source, url, confidence, email)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [(job_id, p.first, p.last, p.role, p.source or name, p.url, p.confidence, p.email)
                  for p in people])
             c.execute("UPDATE jobs SET found=? WHERE id=?", (found, job_id))
     status = "done" if ok_sources else "failed"
+    if ok_sources:
+        infer_email_pattern(job_id, company["id"], target.options.get("pattern_hint"))
     _finish(job_id, status, "; ".join(errors), found)
+
+
+def infer_email_pattern(job_id: int, company_id: int, hint: str | None = None) -> str:
+    """Deduce il formato email dalle email pubbliche trovate dal job e lo salva nel profilo.
+
+    Ritorna la nota mostrata nella pagina del job ('' se non c'erano elementi sufficienti).
+    """
+    pairs = [(p["first"], p["last"], p["email"]) for p in job_people(job_id) if p["email"]]
+    result = emailgen.infer_pattern(pairs)
+    if result:
+        pattern, note = result.pattern, f"formato dedotto: {result.label}"
+    elif hint:
+        pattern, note = hint, f"formato indicato da Hunter.io: {hint}"
+    else:
+        return ""
+    if not companies.save_inferred_pattern(company_id, pattern):
+        note += " (non applicato: il profilo ha un formato scelto a mano)"
+    with connect() as c:
+        c.execute("UPDATE jobs SET pattern_note=? WHERE id=?", (note, job_id))
+    return note
 
 
 def _finish(job_id: int, status: str, error: str = "", found: int | None = None) -> None:

@@ -4,7 +4,7 @@ Ogni motore espone `search(query) -> list[Hit]`. Le chiavi API si configurano da
 Impostazioni e vengono salvate nel DB locale (vedi `settings.py`).
 
 SICUREZZA: le chiavi viaggiano nei parametri/header delle richieste, quindi i messaggi d'errore di
-`requests` (che contengono l'URL completo) NON vanno mai mostrati o salvati: `_get_json` li sostituisce
+`requests` (che contengono l'URL completo) NON vanno mai mostrati o salvati: `get_json` li sostituisce
 con messaggi neutri.
 """
 from __future__ import annotations
@@ -92,7 +92,7 @@ def _check(resp: requests.Response) -> None:
         raise EngineError(f"Il servizio ha risposto HTTP {code}")
 
 
-def _get_json(url: str, params: dict | None = None, headers: dict | None = None) -> dict:
+def get_json(url: str, params: dict | None = None, headers: dict | None = None) -> dict:
     try:
         resp = requests.get(url, params=params, headers=headers, timeout=TIMEOUT)
     except requests.RequestException as e:  # il messaggio di e contiene l'URL con la chiave: non propagarlo
@@ -104,6 +104,9 @@ def _get_json(url: str, params: dict | None = None, headers: dict | None = None)
         raise EngineError("Risposta non valida dal servizio") from None
 
 
+_get_json = get_json  # nome storico
+
+
 # ---- motori ----------------------------------------------------------------------------------
 
 class SerpApi:
@@ -113,7 +116,7 @@ class SerpApi:
         self.api_key = api_key
 
     def search(self, query: str) -> list[Hit]:
-        data = _get_json("https://serpapi.com/search.json",
+        data = get_json("https://serpapi.com/search.json",
                          {"engine": "google", "q": query, "api_key": self.api_key, "num": 20})
         if data.get("error"):
             raise EngineError("SerpAPI ha restituito un errore (chiave o quota)")
@@ -127,7 +130,7 @@ class Brave:
         self.api_key = api_key
 
     def search(self, query: str) -> list[Hit]:
-        data = _get_json("https://api.search.brave.com/res/v1/web/search",
+        data = get_json("https://api.search.brave.com/res/v1/web/search",
                          {"q": query, "count": 20},
                          {"X-Subscription-Token": self.api_key, "Accept": "application/json"})
         return parse_brave(data)
@@ -140,7 +143,7 @@ class GoogleCse:
         self.api_key, self.cx = api_key, cx
 
     def search(self, query: str) -> list[Hit]:
-        data = _get_json("https://www.googleapis.com/customsearch/v1",
+        data = get_json("https://www.googleapis.com/customsearch/v1",
                          {"key": self.api_key, "cx": self.cx, "q": query, "num": 10})
         return parse_google_cse(data)
 
