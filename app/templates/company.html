@@ -74,17 +74,29 @@
 </section>
 <section>
   <h2>Storico job</h2>
+  {% if msg %}<p class="ok" role="status">{{ msg }}</p>{% endif %}
   {% if jobs %}
+  <form method="post" action="/companies/{{ c.id }}/jobs/delete" x-data="{ n: 0 }"
+        @change="n = $root.querySelectorAll('input[name=job_ids]:checked').length"
+        onsubmit="return confirm('Eliminare i job selezionati con persone ed email? Non si può annullare.')">
   <table>
-    <tr><th>#</th><th>Stato</th><th>Fonti</th><th>Persone</th><th>Creato (UTC)</th></tr>
+    <tr><th><input type="checkbox" title="Seleziona tutti" aria-label="Seleziona tutti i job"
+                   @change="$root.querySelectorAll('input[name=job_ids]').forEach(i => i.checked = $event.target.checked)"></th>
+        <th>#</th><th>Stato</th><th>Fonti</th><th>Persone</th><th>Creato (UTC)</th></tr>
     {% for j in jobs %}
     <tr>
+      <td><input type="checkbox" name="job_ids" value="{{ j.id }}" aria-label="Seleziona il job {{ j.id }}"></td>
       <td><a href="/jobs/{{ j.id }}">#{{ j.id }}</a></td>
       <td><span class="badge st-{{ j.status }}">{{ status_label[j.status] }}</span></td>
       <td>{{ j.sources.replace(",", ", ") }}</td><td>{{ j.found }}</td><td>{{ j.created_at }}</td>
     </tr>
     {% endfor %}
   </table>
+  <p class="row">
+    <button class="danger" :disabled="!n" x-text="n ? 'Elimina i ' + n + ' selezionati' : 'Elimina selezionati'">Elimina selezionati</button>
+    <label class="inline"><input type="checkbox" name="force" value="1"> anche quelli in corso o bloccati (vengono annullati)</label>
+  </p>
+  </form>
   <p><b><a href="/companies/{{ c.id }}/report">Report di esposizione per l'azienda</a></b>
     <span class="muted">(stampabile in PDF; persone aggregate per area)</span></p>
   <p>Esporta tutti i job del profilo: <a href="/companies/{{ c.id }}/export.csv">CSV</a> &middot;
