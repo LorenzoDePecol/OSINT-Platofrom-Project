@@ -44,6 +44,8 @@ Senza autorizzazione confermata non si possono lanciare job.
 - [x] **Motore SearXNG** self-hosted per i dork senza chiavi (`engines.SearXng`, servizio `searxng` in docker-compose)
 - [x] **Scelta delle fonti**: gruppi passive/attive, seleziona tutte/nessuna, preset predefiniti e salvabili,
   ultima selezione ricordata per profilo, fonte demo solo sui domini fittizi (`app/sourcesets.py`)
+- [x] **NER locale facoltativo** (`app/ner.py`, spaCy) e **report di esposizione** stampabile (`app/report.py`),
+  nomi solo con `?nomi=1`, registrato nel registro delle attivita'
 
 ## Aperto
 | Task | Note |

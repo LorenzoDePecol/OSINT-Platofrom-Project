@@ -1,0 +1,4 @@
+# Facoltativo: riconoscimento dei nomi con un modello NER locale (vedi app/ner.py).
+# Dopo l'installazione scaricare il modello italiano:
+#   python -m spacy download it_core_news_sm
+spacy>=3.7

@@ -22,7 +22,7 @@ from urllib.robotparser import RobotFileParser
 
 from bs4 import BeautifulSoup
 
-from .. import sitefacts
+from .. import ner, sitefacts
 from ..engines import USER_AGENT
 from ..names import looks_like_name, looks_like_role, name_from_local_part, person_key
 from . import http
@@ -148,6 +148,10 @@ def extract_people(html: str, url: str, domain: str) -> list[Person]:
     for email in {m.lower() for m in _EMAIL.findall(soup.get_text(" "))} - mail_named:
         if _in_domain(email, domain):
             add(name_from_local_part(email.partition("@")[0]), confidence=0.3)
+    # NER locale facoltativo (spaCy): nomi dentro frasi libere che le regole non vedono. Stesso filtro severo
+    # (looks_like_name) e confidenza piu' bassa; i duplicati si fondono in merge_same_source.
+    for text in ner.persons("\n".join(lines)):
+        add(looks_like_name(text), confidence=0.35)
     return out
 
 

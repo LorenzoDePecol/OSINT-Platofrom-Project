@@ -25,6 +25,8 @@ from . import (
     engines,
     export,
     jobs,
+    ner,
+    report,
     retention,
     settings,
     sourcesets,
@@ -412,6 +414,25 @@ def export_job(job_id: int, fmt: str, all: bool = False):  # ?all=1 include le e
                    export.findings_data("id = ?", (job_id,)))
 
 
+def _report(request: Request, company_id: int, job_id: int | None, nomi: bool) -> HTMLResponse:
+    r = report.build(company_id, job_id, include_names=nomi)
+    if r is None:
+        raise HTTPException(404, "Profilo azienda non trovato")
+    audit.log("export", r["company"], f"report ({r['scope']})" + (", con elenco nominativo" if nomi else ""))
+    return templates.TemplateResponse(request, "report.html", {"r": r})
+
+
+@app.get("/companies/{company_id}/report", response_class=HTMLResponse)
+def company_report(request: Request, company_id: int, nomi: bool = False):
+    return _report(request, company_id, None, nomi)
+
+
+@app.get("/jobs/{job_id}/report", response_class=HTMLResponse)
+def job_report(request: Request, job_id: int, nomi: bool = False):
+    job = _job_or_404(job_id)
+    return _report(request, job["company_id"], job_id, nomi)
+
+
 @app.get("/companies/{company_id}/export.{fmt}")
 def export_company(company_id: int, fmt: str, all: bool = False):
     c = _company_or_404(company_id)
@@ -449,6 +470,7 @@ def settings_page(request: Request):
     return templates.TemplateResponse(request, "settings.html", {
         "cards": cards, "active": engines.active_engine_id(), "ddg_label": engines.Ddg.label,
         "keys": keys, "cache_size": engines.cache_size(), "cache_hours": engines.cache_hours(),
+        "ner_status": ner.status(),
         "thresholds": retention.THRESHOLDS, "retention": retention.current(), "purge_preview": retention.preview()})
 
 

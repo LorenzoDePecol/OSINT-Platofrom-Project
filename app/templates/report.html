@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Report di esposizione - {{ r.company.name }}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    body{background:#fff}
+    .report{max-width:860px;margin:0 auto;padding:1.5rem}
+    .report h1{margin:.2rem 0}.report h2{border-bottom:2px solid #0f172a;padding-bottom:.2rem;margin-top:1.8rem}
+    .risk{display:inline-block;padding:.3rem .9rem;border-radius:6px;font-weight:600}
+    .risk-Alto{background:#b42318;color:#fff}.risk-Medio{background:#dc6803;color:#fff}.risk-Basso{background:#dcfce7}
+    .kpi{display:flex;gap:1rem;flex-wrap:wrap;margin:1rem 0}
+    .kpi div{border:1px solid #e2e8f0;border-radius:8px;padding:.5rem 1rem;min-width:7rem}
+    .kpi b{display:block;font-size:1.6rem}
+    .noprint{margin:1rem 0}
+    @media print{.noprint{display:none}.report{padding:0}h2{break-after:avoid}tr{break-inside:avoid}}
+  </style>
+</head>
+<body>
+<div class="report">
+  <p class="noprint"><a href="/companies/{{ r.company.id }}">&larr; {{ r.company.name }}</a> &middot;
+    <button onclick="window.print()">Stampa / salva in PDF</button>
+    {% if not r.include_names %}<a href="?nomi=1">Includi l'elenco nominativo</a>
+    {% else %}<a href="?">Senza elenco nominativo</a>{% endif %}</p>
+
+  <p class="muted">Report di esposizione OSINT &middot; generato {{ r.generated_at }} &middot; {{ r.scope }}</p>
+  <h1>{{ r.company.name }} <span class="muted">{{ r.company.domain }}</span></h1>
+  <p>Analisi condotta con autorizzazione{% if r.company.auth_note %} ({{ r.company.auth_note }}){% endif %}, solo da
+    fonti pubbliche. Fonti usate: {{ r.sources|join(", ") or "nessuna" }}.</p>
+
+  <h2>Sintesi</h2>
+  <p>Livello di esposizione complessivo: <span class="risk risk-{{ r.risk }}">{{ r.risk }}</span></p>
+  <div class="kpi">
+    <div><b>{{ r.people_count }}</b>persone identificabili</div>
+    <div><b>{{ r.high_value }}</b>di direzione o finanza</div>
+    <div><b>{{ r.emails.public }}</b>email gi&agrave; pubbliche</div>
+    <div><b>{{ r.severity_counts.get("high", 0) }}</b>problemi gravi</div>
+    <div><b>{{ r.severity_counts.get("medium", 0) }}</b>problemi medi</div>
+  </div>
+  {% if r.top %}
+  <p><b>Problemi principali</b></p>
+  <ol>{% for f in r.top %}<li><span class="badge sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title }} &mdash;
+    <span class="muted">{{ f.detail }}</span></li>{% endfor %}</ol>
+  {% endif %}
+
+  <h2>Contromisure consigliate</h2>
+  {% if r.recommendations %}<ol>{% for rec in r.recommendations %}<li>{{ rec }}</li>{% endfor %}</ol>
+  {% else %}<p class="muted">Nessuna contromisura specifica: non sono emersi problemi.</p>{% endif %}
+
+  <h2>Persone esposte</h2>
+  {% if r.people_count %}
+  <p>Persone dell'azienda identificabili da fonti pubbliche, per area (dal ruolo pubblicato) e per fonte. I nomi non
+    sono riportati {% if r.include_names %}nel corpo: sono nell'appendice{% else %}(minimizzazione dei dati){% endif %}.</p>
+  <table><tr><th>Area</th><th>Persone</th></tr>
+    {% for area, n in r.by_area %}<tr><td>{{ area }}</td><td>{{ n }}</td></tr>{% endfor %}</table>
+  <table><tr><th>Fonte</th><th>Persone</th></tr>
+    {% for src, n in r.by_source %}<tr><td>{{ src }}</td><td>{{ n }}</td></tr>{% endfor %}</table>
+  {% if r.emails.total %}<p class="muted">Email candidate generate: {{ r.emails.total }}; confermate dall'analista:
+    {{ r.emails.confirmed }}; risultate esistenti alla verifica SMTP: {{ r.emails.valid }}.</p>{% endif %}
+  {% else %}<p class="muted">Nessuna persona identificata.</p>{% endif %}
+
+  {% for s in r.sections %}
+  <h2>{{ s.title }}</h2>
+  <table class="findings"><tr><th>Gravit&agrave;</th><th>Informazione</th><th>Dettaglio</th></tr>
+    {% for f in s.entries %}
+    <tr><td><span class="badge sev-{{ f.severity }}">{{ f.severity }}</span></td><td>{{ f.title }}</td>
+        <td class="muted">{{ f.detail }}</td></tr>
+    {% endfor %}
+  </table>
+  {% endfor %}
+
+  {% if r.include_names %}
+  <h2>Appendice: elenco nominativo</h2>
+  <p class="muted">Dati personali: conservare solo per la durata dell'incarico e non diffondere.</p>
+  <table><tr><th>Nome</th><th>Ruolo</th><th>Area</th><th>Fonti</th><th>Email pubblica</th></tr>
+    {% for p in r.people %}<tr><td>{{ p.first }} {{ p.last }}</td><td>{{ p.role }}</td><td>{{ p.department }}</td>
+      <td>{{ p.source }}</td><td>{{ p.email }}</td></tr>{% endfor %}</table>
+  {% endif %}
+
+  <p class="muted" style="margin-top:2rem">Metodo: solo fonti pubbliche e interrogazioni DNS; nessun accesso a
+    sistemi dell'azienda, nessun invio di email. Le gravit&agrave; indicano quanto un'informazione facilita un attacco
+    di ingegneria sociale, non la presenza di una vulnerabilit&agrave; sfruttata.</p>
+</div>
+</body>
+</html>

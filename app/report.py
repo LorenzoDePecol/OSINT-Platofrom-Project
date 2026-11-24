@@ -1,0 +1,128 @@
+"""Report finale per l'azienda: esposizione, problemi trovati, contromisure. Pagina stampabile (-> PDF dal browser).
+
+Pensato per chi ha commissionato l'analisi (lato difensivo), con minimizzazione dei dati: le persone compaiono
+aggregate per area e fonte; l'elenco nominativo e' un'appendice solo su richiesta esplicita (?nomi=1).
+Il report si costruisce dai job gia' salvati: nessuna richiesta esterna.
+"""
+from __future__ import annotations
+
+import json
+from collections import Counter
+from datetime import UTC, datetime
+
+from . import roles
+from .db import connect
+from .names import person_key
+
+SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2, "info": 3}
+RISK_LABEL = {"high": "Alto", "medium": "Medio", "low": "Basso", "info": "Basso"}
+SECTIONS = (  # (titolo, tipi di informazione)
+    ("Posta elettronica e spoofing", ("mail_provider", "spf", "dmarc", "dkim", "mta_sts")),
+    ("Domini simili (phishing)", ("typosquat",)),
+    ("Superficie esposta: sottodomini e tecnologie", ("subdomain", "technology")),
+    ("Servizi cloud dichiarati", ("saas", "dns_hosting")),
+    ("Persone, ruoli e account", ("roles", "username")),
+    ("Sedi, numeri e metadati", ("office", "phone", "exif")),
+)
+RECOMMENDATIONS = {
+    "spf": "Pubblicare un solo record SPF che termina con -all (eventualmente ~all durante la transizione).",
+    "dmarc": "Portare DMARC a p=quarantine e poi a p=reject, con rua= per ricevere i rapporti aggregati.",
+    "dkim": "Firmare con DKIM tutta la posta in uscita, anche quella inviata da servizi esterni per conto "
+            "dell'azienda.",
+    "mta_sts": "Pubblicare MTA-STS e TLS-RPT per proteggere la posta in arrivo dal declassamento a connessioni "
+               "senza TLS.",
+    "saas": "Togliere i record TXT di verifica dei servizi non piu' usati; formare il personale a riconoscere le "
+            "false pagine di accesso dei servizi in uso.",
+    "typosquat": "Registrare le varianti piu' pericolose del dominio, monitorare le nuove registrazioni e segnalare "
+                 "per abuso i domini simili con posta attiva.",
+    "subdomain": "Togliere dal DNS i sottodomini non usati; non esporre su Internet ambienti di test e pannelli di "
+                 "amministrazione; usare certificati jolly per i servizi interni.",
+    "technology": "Aggiornare le componenti fuori supporto e nascondere le versioni nelle intestazioni Server e "
+                  "X-Powered-By.",
+    "roles": "Introdurre la verifica fuori banda (telefonata a un numero noto) per pagamenti e cambi IBAN; formazione "
+             "mirata per direzione e amministrazione.",
+    "username": "Usare MFA su tutti gli accessi esterni: la convenzione degli account e' ricostruibile dall'esterno.",
+    "phone": "Procedure di verifica dell'identita' per le richieste telefoniche (vishing).",
+    "office": "Procedure di verifica per accessi fisici e consegne non annunciate.",
+    "exif": "Rimuovere i metadati dalle immagini prima della pubblicazione.",
+    "documents": "Ripulire i metadati (autore, ultima modifica) dei documenti prima della pubblicazione.",
+    "people": "Formazione anti-phishing per il personale esposto e linee guida sull'esposizione del ruolo sui "
+              "social professionali.",
+    "smtp": "Rendere uniformi le risposte SMTP agli indirizzi inesistenti, per impedire l'enumerazione degli utenti.",
+}
+
+
+def _jobs(company_id: int, job_id: int | None) -> list:
+    with connect() as c:
+        if job_id is not None:
+            return c.execute("SELECT * FROM jobs WHERE id=? AND company_id=?", (job_id, company_id)).fetchall()
+        return c.execute("SELECT * FROM jobs WHERE company_id=? AND status NOT IN ('pending', 'running')"
+                         " ORDER BY id", (company_id,)).fetchall()
+
+
+def build(company_id: int, job_id: int | None = None, include_names: bool = False) -> dict | None:
+    with connect() as c:
+        company = c.execute("SELECT * FROM companies WHERE id=?", (company_id,)).fetchone()
+    if company is None:
+        return None
+    job_rows = _jobs(company_id, job_id)
+    ids = [j["id"] for j in job_rows]
+    marks = ",".join("?" * len(ids)) or "NULL"
+    with connect() as c:
+        people_rows = c.execute(f"SELECT * FROM job_people WHERE job_id IN ({marks}) ORDER BY job_id", ids).fetchall()
+        finding_rows = c.execute(f"SELECT * FROM job_findings WHERE job_id IN ({marks}) ORDER BY job_id",
+                                 ids).fetchall()
+        email_rows = c.execute(f"SELECT e.* FROM emails e JOIN job_people p ON p.id = e.person_id"
+                               f" WHERE p.job_id IN ({marks})", ids).fetchall()
+
+    # persone: una per nome (la piu' recente), aggregate per area e fonte
+    people: dict[tuple, dict] = {}
+    for p in people_rows:
+        people[person_key(p["first"], p["last"])] = dict(p)
+    plist = sorted(people.values(), key=lambda p: (p["department"] or "zz", p["last"], p["first"]))
+    by_area = Counter(p["department"] or "Ruolo non pubblico" for p in plist)
+    by_source = Counter(s for p in plist for s in p["source"].split(",") if s)
+    high_value = sum(1 for p in plist if p["department"] in roles.HIGH_VALUE or p["seniority"] == "Vertice")
+
+    # informazioni: una per (tipo, titolo), la piu' recente
+    findings: dict[tuple, dict] = {}
+    for f in finding_rows:
+        findings[(f["kind"], f["title"])] = {**dict(f), "data": json.loads(f["data"] or "{}")}
+    flist = sorted(findings.values(), key=lambda f: (SEVERITY_RANK.get(f["severity"], 3), f["kind"], f["title"]))
+    sections = []
+    for title, kinds in SECTIONS:
+        items = [f for f in flist if f["kind"] in kinds]
+        if items:
+            sections.append({"title": title, "entries": items})
+
+    emails = {"total": len(email_rows),
+              "public": sum(1 for e in email_rows if e["pattern"] == "public"),
+              "valid": sum(1 for e in email_rows if e["smtp"] == "valid"),
+              "confirmed": sum(1 for e in email_rows if e["state"] == "confirmed")}
+
+    worst = min((SEVERITY_RANK.get(f["severity"], 3) for f in flist), default=3)
+    if high_value and worst > SEVERITY_RANK["medium"]:
+        worst = SEVERITY_RANK["medium"]
+    risk = RISK_LABEL[next(k for k, v in SEVERITY_RANK.items() if v == worst)]
+    top = [f for f in flist if f["severity"] in ("high", "medium")][:10]
+
+    kinds_needing_action = {f["kind"] for f in flist if f["severity"] in ("high", "medium", "low")}
+    recs = [RECOMMENDATIONS[k] for k in RECOMMENDATIONS if k in kinds_needing_action]
+    if "documents" in by_source:
+        recs.append(RECOMMENDATIONS["documents"])
+    if plist:
+        recs.append(RECOMMENDATIONS["people"])
+    if emails["valid"]:
+        recs.append(RECOMMENDATIONS["smtp"])
+
+    sources = sorted({s for j in job_rows for s in j["sources"].split(",") if s})
+    return {
+        "company": dict(company), "jobs": [dict(j) for j in job_rows], "sources": sources,
+        "generated_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
+        "scope": f"job {job_id}" if job_id is not None else f"{len(job_rows)} job del profilo",
+        "risk": risk, "top": top, "sections": sections, "recommendations": list(dict.fromkeys(recs)),
+        "people_count": len(plist), "high_value": high_value,
+        "by_area": by_area.most_common(), "by_source": by_source.most_common(),
+        "emails": emails, "include_names": include_names, "people": plist if include_names else [],
+        "severity_counts": Counter(f["severity"] for f in flist),
+    }
