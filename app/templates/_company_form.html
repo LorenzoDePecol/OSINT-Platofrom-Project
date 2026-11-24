@@ -5,6 +5,14 @@
   <input name="domain" required placeholder="acme.example" value="{{ c.domain if c else '' }}"></label>
 <label>Sito web <span class="muted">(opzionale, default https://dominio)</span>
   <input name="website" placeholder="https://www.acme.example" value="{{ c.website if c else '' }}"></label>
+<label>Organizzazione GitHub <span class="muted">(opzionale, es. <code>acme</code>; se vuota si prova a dedurla)</span>
+  <input name="github_org" placeholder="acme" value="{{ c.github_org if c else '' }}"></label>
+<label>Formato email
+  <select name="email_pattern">
+    {% set manual = c.email_pattern if c and c.email_pattern_source == 'manual' else '' %}
+    <option value="">automatico (dedotto dalle email pubbliche){% if c and c.email_pattern_source == 'inferred' %}: {{ c.email_pattern }}{% endif %}</option>
+    {% for f in patterns %}<option value="{{ f }}" {{ "selected" if f == manual }}>{{ f }}</option>{% endfor %}
+  </select></label>
 <label>Note
   <textarea name="notes" rows="2">{{ c.notes if c else '' }}</textarea></label>
 <fieldset x-data="{ ok: {{ 'true' if c and c.authorized else 'false' }} }">

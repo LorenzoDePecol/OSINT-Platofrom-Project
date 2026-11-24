@@ -1,15 +1,22 @@
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from html import escape
 from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import companies, emailgen, engines, jobs, settings, validator
+from . import apikeys, companies, emailgen, emails, engines, export, jobs, settings, validator
 from .sources import REGISTRY
 
 BASE = Path(__file__).parent
@@ -18,6 +25,7 @@ BASE = Path(__file__).parent
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     jobs.recover_interrupted()  # job rimasti attivi dopo un riavvio
+    emails.recover_interrupted()  # verifiche SMTP rimaste a meta'
     yield
 
 
@@ -57,7 +65,8 @@ def service_worker():
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
     return templates.TemplateResponse(request, "companies.html",
-                                      {"companies": companies.list_companies()})
+                                      {"companies": companies.list_companies(),
+                                       "patterns": list(emailgen.PATTERNS)})
 
 
 @app.post("/companies", response_class=HTMLResponse)
@@ -68,9 +77,12 @@ def create_company(
     notes: str = Form(""),
     authorized: str = Form(None),
     auth_note: str = Form(""),
+    github_org: str = Form(""),
+    email_pattern: str = Form(""),
 ):
     try:
-        cid = companies.create_company(name, domain, website, notes, bool(authorized), auth_note)
+        cid = companies.create_company(name, domain, website, notes, bool(authorized), auth_note,
+                                       github_org, email_pattern)
     except companies.ProfileError as e:
         return _error(str(e))
     # HX-Redirect: htmx porta l'utente alla pagina del profilo appena creato
@@ -81,7 +93,7 @@ def create_company(
 def company_detail(request: Request, company_id: int):
     return templates.TemplateResponse(
         request, "company.html",
-        {"c": _company_or_404(company_id), "sources": REGISTRY.values(),
+        {"c": _company_or_404(company_id), "sources": REGISTRY.values(), "patterns": list(emailgen.PATTERNS),
          "jobs": jobs.list_jobs(company_id), "status_label": jobs.STATUS_LABEL,
          "engine_label": _engine_label(engines.active_engine_id())},
     )
@@ -96,10 +108,13 @@ def edit_company(
     notes: str = Form(""),
     authorized: str = Form(None),
     auth_note: str = Form(""),
+    github_org: str = Form(""),
+    email_pattern: str = Form(""),
 ):
     _company_or_404(company_id)
     try:
-        companies.update_company(company_id, name, domain, website, notes, bool(authorized), auth_note)
+        companies.update_company(company_id, name, domain, website, notes, bool(authorized), auth_note,
+                                 github_org, email_pattern)
     except companies.ProfileError as e:
         return _error(str(e))
     return HTMLResponse("", headers={"HX-Redirect": f"/companies/{company_id}"})
@@ -122,14 +137,25 @@ def _job_or_404(job_id: int):
 
 
 def _job_context(job) -> dict:
+    company = companies.get_company(job["company_id"])
     return {
         "job": job,
-        "c": companies.get_company(job["company_id"]),
+        "c": company,
+        "default_formats": [company["email_pattern"]] if company and company["email_pattern"] else
+                           list(emailgen.PATTERNS)[:2],
         "people": jobs.job_people(job["id"]),
+        "job_sources": jobs.job_sources(job["id"]),
+        "source_label": {n: s.label for n, s in REGISTRY.items()},
         "active": job["status"] in jobs.ACTIVE,
         "status_label": jobs.STATUS_LABEL,
         "patterns": list(emailgen.PATTERNS),
     }
+
+
+def _sse(event: str, data: str) -> str:
+    """Un messaggio Server-Sent Events; i dati su piu' righe vanno prefissati riga per riga."""
+    lines = "\n".join(f"data: {line}" for line in data.splitlines() or [""])
+    return f"event: {event}\n{lines}\n\n"
 
 
 @app.post("/companies/{company_id}/jobs", response_class=HTMLResponse)
@@ -147,13 +173,46 @@ def create_job(company_id: int, background: BackgroundTasks, sources: list[str] 
 
 @app.get("/jobs/{job_id}", response_class=HTMLResponse)
 def job_detail(request: Request, job_id: int):
-    return templates.TemplateResponse(request, "job.html", _job_context(_job_or_404(job_id)))
+    job = _job_or_404(job_id)
+    ctx = _job_context(job)
+    ctx.update(emails=emails.job_emails(job_id), msg="", checking=emails.checking(job_id),
+               state_label=emails.STATE_LABEL, smtp_label=emails.SMTP_LABEL, smtp_max=emails.smtp_max(),
+               reserved=validator.is_reserved(ctx["c"]["domain"]))
+    return templates.TemplateResponse(request, "job.html", ctx)
 
 
 @app.get("/jobs/{job_id}/body", response_class=HTMLResponse)
 def job_body(request: Request, job_id: int):
-    """Frammento aggiornato dal polling htmx finche' il job e' attivo."""
+    """Frammento della pagina del job (usato anche come ripiego se il browser non supporta SSE)."""
     return templates.TemplateResponse(request, "_job_body.html", _job_context(_job_or_404(job_id)))
+
+
+@app.get("/jobs/{job_id}/events")
+async def job_events(request: Request, job_id: int):
+    """Progresso in tempo reale: invia il frammento `_job_body.html` a ogni cambiamento, poi `end`."""
+    _job_or_404(job_id)
+    body = templates.get_template("_job_body.html")
+
+    def render() -> tuple[tuple, str | None, bool]:
+        job = jobs.get_job(job_id)
+        if job is None:
+            return (), None, True
+        return jobs.snapshot(job_id), body.render(_job_context(job)), job["status"] not in jobs.ACTIVE
+
+    async def stream():
+        last = None
+        while not await request.is_disconnected():
+            sig, html, finished = await asyncio.to_thread(render)
+            if html is not None and sig != last:
+                last = sig
+                yield _sse("body", html)
+            if finished:
+                yield _sse("end", "")
+                return
+            await asyncio.sleep(0.5)
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.post("/jobs/{job_id}/cancel")
@@ -176,22 +235,93 @@ def rerun_job(job_id: int, background: BackgroundTasks):
     return RedirectResponse(f"/jobs/{new_id}", status_code=303)
 
 
-@app.post("/emails", response_class=HTMLResponse)
-def emails(
+# ---- email candidate (task C) e verifica SMTP (task 6) -------------------------------------------
+
+def _emails_fragment(request: Request, job, msg: str = "", status_code: int = 200) -> HTMLResponse:
+    company = companies.get_company(job["company_id"])
+    return templates.TemplateResponse(request, "_emails.html", {
+        "job": job, "c": company, "emails": emails.job_emails(job["id"]), "msg": msg,
+        "checking": emails.checking(job["id"]), "state_label": emails.STATE_LABEL,
+        "smtp_label": emails.SMTP_LABEL, "smtp_max": emails.smtp_max(),
+        "reserved": validator.is_reserved(company["domain"]) if company else False,
+    }, status_code=status_code)
+
+
+@app.get("/jobs/{job_id}/emails", response_class=HTMLResponse)
+def job_emails(request: Request, job_id: int):
+    return _emails_fragment(request, _job_or_404(job_id))
+
+
+@app.post("/jobs/{job_id}/emails", response_class=HTMLResponse)
+def generate_emails(
     request: Request,
-    domain: str = Form(...),
-    names: list[str] = Form(default=[]),  # "Nome|Cognome"
+    job_id: int,
+    person_ids: list[int] = Form(default=[]),
     formats: list[str] = Form(default=[]),
     check_mx: str = Form(None),
 ):
-    mx = validator.has_mx(domain) if check_mx else None
-    rows = []
-    for n in names:
-        first, _, last = n.partition("|")
-        for fmt, addr in emailgen.generate(first, last, domain, formats or None).items():
-            rows.append({"name": f"{first} {last}", "format": fmt, "email": addr,
-                         "syntax": validator.valid_syntax(addr)})
-    return templates.TemplateResponse(request, "_emails.html", {"rows": rows, "mx": mx, "domain": domain})
+    job = _job_or_404(job_id)
+    if job["status"] in jobs.ACTIVE:
+        return _error("Attendi la fine del job")
+    try:
+        n = emails.generate_for_job(job_id, person_ids, formats, bool(check_mx))
+    except emails.EmailError as e:
+        return _error(str(e))
+    return _emails_fragment(request, job, f"{n} nuove email candidate.")
+
+
+@app.post("/emails/{email_id}/state", response_class=HTMLResponse)
+def email_state(request: Request, email_id: int, state: str = Form(...)):
+    e = emails.get_email(email_id)
+    if e is None:
+        raise HTTPException(404, "Email non trovata")
+    try:
+        emails.set_state(email_id, state)
+    except emails.EmailError as err:
+        return _error(str(err))
+    return _emails_fragment(request, jobs.get_job(e["job_id"]))
+
+
+@app.post("/jobs/{job_id}/emails/verify", response_class=HTMLResponse)
+def verify_emails(request: Request, job_id: int, background: BackgroundTasks):
+    """Probe SMTP (opt-in): RCPT TO senza inviare messaggi, in background."""
+    job = _job_or_404(job_id)
+    company = companies.get_company(job["company_id"])
+    if not company or not company["authorized"]:
+        return _error("Il profilo non risulta autorizzato", 403)
+    try:
+        ids = emails.start_smtp_check(job_id)
+    except emails.EmailError as e:
+        return _error(str(e))
+    background.add_task(emails.run_smtp_check, job_id, ids)
+    return _emails_fragment(request, job, f"Verifica SMTP avviata su {len(ids)} indirizzi.")
+
+
+# ---- export (task 8) ---------------------------------------------------------------------------
+
+def _export(company, people, fmt: str, name: str, scope: str) -> Response:
+    if fmt == "json":
+        body, media = export.to_json(company, people, scope), "application/json"
+    elif fmt == "csv":
+        body, media = "\ufeff" + export.to_csv(company, people), "text/csv; charset=utf-8"  # BOM per Excel
+    else:
+        raise HTTPException(404, "Formato non supportato")
+    return Response(body, media_type=media,
+                    headers={"Content-Disposition": f'attachment; filename="{name}.{fmt}"'})
+
+
+@app.get("/jobs/{job_id}/export.{fmt}")
+def export_job(job_id: int, fmt: str, all: bool = False):  # ?all=1 include le email scartate
+    c = companies.get_company(_job_or_404(job_id)["company_id"])
+    people = export.job_data(job_id, include_discarded=all)
+    return _export(dict(c), people, fmt, f"osint-{c['domain']}-job{job_id}", f"job {job_id}")
+
+
+@app.get("/companies/{company_id}/export.{fmt}")
+def export_company(company_id: int, fmt: str, all: bool = False):
+    c = _company_or_404(company_id)
+    people = export.company_data(company_id, include_discarded=all)
+    return _export(dict(c), people, fmt, f"osint-{c['domain']}", "profilo completo")
 
 
 # ---- impostazioni: motori di ricerca API --------------------------------------------------------
@@ -219,8 +349,41 @@ def settings_page(request: Request):
             "fields": [{"f": f, "is_set": bool(creds[f.name]), "value": "" if f.secret else creds[f.name]}
                        for f in spec.fields],
         })
+    keys = [{"k": k, "origin": apikeys.origin(k.id)} for k in apikeys.KEYS]
     return templates.TemplateResponse(request, "settings.html", {
-        "cards": cards, "active": engines.active_engine_id(), "ddg_label": engines.Ddg.label})
+        "cards": cards, "active": engines.active_engine_id(), "ddg_label": engines.Ddg.label,
+        "keys": keys, "cache_size": engines.cache_size(), "cache_hours": engines.cache_hours()})
+
+
+@app.post("/settings/cache/clear", response_class=HTMLResponse)
+def clear_search_cache():
+    n = engines.clear_cache()
+    return HTMLResponse(f"<p class='ok'>Cache svuotata ({n} ricerche).</p>")
+
+
+def _apikey_or_404(key_id: str) -> apikeys.ApiKey:
+    k = apikeys.KEY_BY_ID.get(key_id)
+    if k is None:
+        raise HTTPException(404, "Chiave sconosciuta")
+    return k
+
+
+@app.post("/settings/apikey/{key_id}", response_class=HTMLResponse)
+def save_apikey(key_id: str, value: str = Form("")):
+    _apikey_or_404(key_id)
+    value = value.strip()
+    if len(value) > 500:
+        return _error("Valore troppo lungo")
+    if value:  # vuoto = mantieni il valore esistente
+        apikeys.save(key_id, value)
+    return _refresh()
+
+
+@app.post("/settings/apikey/{key_id}/delete", response_class=HTMLResponse)
+def delete_apikey(key_id: str):
+    _apikey_or_404(key_id)
+    apikeys.remove(key_id)
+    return _refresh()
 
 
 @app.post("/settings/engine/{engine_id}", response_class=HTMLResponse)

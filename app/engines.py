@@ -4,13 +4,14 @@ Ogni motore espone `search(query) -> list[Hit]`. Le chiavi API si configurano da
 Impostazioni e vengono salvate nel DB locale (vedi `settings.py`).
 
 SICUREZZA: le chiavi viaggiano nei parametri/header delle richieste, quindi i messaggi d'errore di
-`requests` (che contengono l'URL completo) NON vanno mai mostrati o salvati: `_get_json` li sostituisce
+`requests` (che contengono l'URL completo) NON vanno mai mostrati o salvati: `get_json` li sostituisce
 con messaggi neutri.
 """
 from __future__ import annotations
 
+import json
 import os
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from urllib.parse import parse_qs, urlparse
 
 import requests
@@ -91,7 +92,7 @@ def _check(resp: requests.Response) -> None:
         raise EngineError(f"Il servizio ha risposto HTTP {code}")
 
 
-def _get_json(url: str, params: dict | None = None, headers: dict | None = None) -> dict:
+def get_json(url: str, params: dict | None = None, headers: dict | None = None) -> dict:
     try:
         resp = requests.get(url, params=params, headers=headers, timeout=TIMEOUT)
     except requests.RequestException as e:  # il messaggio di e contiene l'URL con la chiave: non propagarlo
@@ -103,6 +104,9 @@ def _get_json(url: str, params: dict | None = None, headers: dict | None = None)
         raise EngineError("Risposta non valida dal servizio") from None
 
 
+_get_json = get_json  # nome storico
+
+
 # ---- motori ----------------------------------------------------------------------------------
 
 class SerpApi:
@@ -112,7 +116,7 @@ class SerpApi:
         self.api_key = api_key
 
     def search(self, query: str) -> list[Hit]:
-        data = _get_json("https://serpapi.com/search.json",
+        data = get_json("https://serpapi.com/search.json",
                          {"engine": "google", "q": query, "api_key": self.api_key, "num": 20})
         if data.get("error"):
             raise EngineError("SerpAPI ha restituito un errore (chiave o quota)")
@@ -126,7 +130,7 @@ class Brave:
         self.api_key = api_key
 
     def search(self, query: str) -> list[Hit]:
-        data = _get_json("https://api.search.brave.com/res/v1/web/search",
+        data = get_json("https://api.search.brave.com/res/v1/web/search",
                          {"q": query, "count": 20},
                          {"X-Subscription-Token": self.api_key, "Accept": "application/json"})
         return parse_brave(data)
@@ -139,7 +143,7 @@ class GoogleCse:
         self.api_key, self.cx = api_key, cx
 
     def search(self, query: str) -> list[Hit]:
-        data = _get_json("https://www.googleapis.com/customsearch/v1",
+        data = get_json("https://www.googleapis.com/customsearch/v1",
                          {"key": self.api_key, "cx": self.cx, "q": query, "num": 10})
         return parse_google_cse(data)
 
@@ -228,3 +232,63 @@ def active_engine_id() -> str:
 
 def active_engine():
     return build(active_engine_id())
+
+
+# ---- cache delle ricerche -------------------------------------------------------------------
+
+def cache_hours() -> float:
+    """Validita' della cache in ore (OSINT_CACHE_HOURS, default 24; 0 = disattivata)."""
+    return float(os.environ.get("OSINT_CACHE_HOURS", "24"))
+
+
+class Cached:
+    """Avvolge un motore: la stessa query entro `cache_hours()` non consuma la quota del piano.
+
+    `from_cache` indica se l'ultima ricerca e' stata servita dalla cache (la fonte salta la pausa).
+    """
+
+    def __init__(self, engine):
+        self.engine = engine
+        self.id = getattr(engine, "id", type(engine).__name__)
+        self.label = getattr(engine, "label", self.id)
+        self.from_cache = False
+
+    @property
+    def delay(self) -> float:
+        return self.engine.delay
+
+    def search(self, query: str) -> list[Hit]:
+        from .db import connect
+
+        hours = cache_hours()
+        if hours > 0:
+            with connect() as c:
+                row = c.execute(
+                    "SELECT payload FROM search_cache WHERE engine=? AND query=?"
+                    " AND created_at >= datetime('now', ?)", (self.id, query, f"-{hours} hours")).fetchone()
+            if row:
+                self.from_cache = True
+                return [Hit(**h) for h in json.loads(row["payload"])]
+        self.from_cache = False
+        hits = self.engine.search(query)
+        if hours > 0:
+            with connect() as c:
+                c.execute("INSERT INTO search_cache (engine, query, payload) VALUES (?, ?, ?)"
+                          " ON CONFLICT(engine, query) DO UPDATE SET payload=excluded.payload,"
+                          " created_at=datetime('now')",
+                          (self.id, query, json.dumps([asdict(h) for h in hits])))
+        return hits
+
+
+def cache_size() -> int:
+    from .db import connect
+
+    with connect() as c:
+        return c.execute("SELECT COUNT(*) FROM search_cache").fetchone()[0]
+
+
+def clear_cache() -> int:
+    from .db import connect
+
+    with connect() as c:
+        return c.execute("DELETE FROM search_cache").rowcount

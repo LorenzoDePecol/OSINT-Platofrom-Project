@@ -33,8 +33,13 @@ Un commit = una modifica logica. Se lavorate in coppia, aggiungete `Co-authored-
 ## Aggiungere una nuova fonte (il lavoro piu' parallelizzabile)
 1. Creare `app/sources/<nome>.py` con una classe che espone `name`, `label` e `search(target) -> list[Person]` (vedi `app/sources/base.py` e `demo.py`).
 2. Registrarla in `app/sources/__init__.py`.
-3. Scrivere test **senza rete** (mock delle risposte HTTP) in `tests/`.
-4. Documentarla in `docs/DESIGN.md` (limiti, rate limit, chiavi API richieste).
+3. Usare `app/sources/http.py` (o `engines.get_json` se la chiave va nell'URL): errori senza URL e senza chiavi,
+   sollevati come `SourceError`.
+4. Tra una richiesta e l'altra chiamare `target.check_cancel()` (annullamento) e, se utile,
+   `target.progress("pagina 2/5")` (avanzamento mostrato in tempo reale). Se la fonte conosce l'email pubblica di
+   una persona, metterla in `Person.email`: serve a dedurre il formato degli indirizzi.
+5. Scrivere test **senza rete** (funzione `get` iniettata o `requests` simulato) in `tests/`.
+6. Documentarla in `docs/DESIGN.md` (limiti, rate limit, chiavi API richieste).
 
 Ogni fonte e' un file separato: due persone su fonti diverse non vanno in conflitto.
 

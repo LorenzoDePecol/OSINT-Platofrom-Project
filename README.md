@@ -25,18 +25,29 @@ Poi aprire http://localhost:8000. La UI e' installabile come PWA dal browser.
 Con la fonte `demo` e un dominio fittizio si prova tutto il flusso senza toccare servizi esterni.
 
 ## Stato
-Scheletro funzionante: wizard web, fonte demo, generazione email, controllo sintassi/MX.
-Le fonti reali e il probe SMTP sono in [docs/ROADMAP.md](docs/ROADMAP.md).
+Roadmap completata (vedi [docs/ROADMAP.md](docs/ROADMAP.md)):
+- **profili azienda** con autorizzazione obbligatoria, org GitHub, formato email manuale o dedotto;
+- **fonti**: demo, dork LinkedIn/Xing (SerpAPI, Brave, Google CSE, DuckDuckGo, con cache), sito aziendale,
+  GitHub, email pubbliche, Hunter.io;
+- **job** in background con progresso in tempo reale (SSE) e annullamento immediato;
+- **deduplica** tra fonti con punteggio di confidenza e **inferenza del formato** email;
+- **email** salvate con conferma/scarto, verifica sintassi, MX e **probe SMTP** (catch-all incluso, opt-in);
+- **export** CSV/JSON; UI utilizzabile offline (librerie vendorizzate).
+
+Demo guidata e slide: [docs/DEMO.md](docs/DEMO.md), [docs/SLIDES.md](docs/SLIDES.md).
 
 ## Documentazione
 - [docs/DESIGN.md](docs/DESIGN.md): scelte tecniche, fonti, architettura, PWA vs Docker
 - [docs/ROADMAP.md](docs/ROADMAP.md): task e suddivisione del lavoro
+- [docs/DEMO.md](docs/DEMO.md): script della demo con azienda fittizia
+- [docs/SLIDES.md](docs/SLIDES.md): slide (Marp)
 - [CONTRIBUTING.md](CONTRIBUTING.md): flusso di lavoro, commit, come aggiungere una fonte
 
 ## Struttura
 ```
 app/            backend FastAPI, template HTMX, static (PWA)
 app/sources/    una fonte = un file (interfaccia in base.py)
+app/static/vendor/  htmx e alpine in locale (UI offline)
 tests/          pytest, senza accesso alla rete
 docs/           design e roadmap
 ```

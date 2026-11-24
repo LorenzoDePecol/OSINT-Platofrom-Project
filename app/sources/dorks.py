@@ -1,4 +1,4 @@
-"""Fonte "dork": profili LinkedIn indicizzati dai motori di ricerca (stile CrossLinked).
+"""Fonte "dork": profili LinkedIn e Xing indicizzati dai motori di ricerca (stile CrossLinked).
 
 Non si accede a LinkedIn: si interroga un motore di ricerca con `site:linkedin.com/in "Azienda"` e si
 estraggono nome e ruolo dai titoli dei risultati ("Nome Cognome - Ruolo - Azienda | LinkedIn").
@@ -10,6 +10,7 @@ Limiti noti (da citare nella presentazione):
 - possono comparire ex dipendenti o omonimi: il punteggio di confidenza e' indicativo.
 
 Il motore (SerpAPI, Brave, Google CSE o DuckDuckGo) si sceglie dalla pagina Impostazioni (`app/engines.py`).
+Le risposte restano in cache per OSINT_CACHE_HOURS ore (default 24): rilanciare un job non consuma quota.
 Variabili d'ambiente opzionali:
   OSINT_DORK_DELAY        secondi tra le query con DuckDuckGo (default 4)
   OSINT_DORK_MAX_QUERIES  numero massimo di query per job (default 3)
@@ -24,18 +25,16 @@ from collections.abc import Callable
 
 from .. import engines
 from ..engines import EngineError, Hit
+from ..names import split_name
 from .base import Person, Target
 
 LEGAL_SUFFIXES = re.compile(
     r"\b(s\.?r\.?l\.?s?|s\.?p\.?a\.?|s\.?a\.?s\.?|s\.?n\.?c\.?|inc\.?|llc|ltd\.?|gmbh|ag|sa|plc|co\.?)\b",
     re.IGNORECASE,
 )
-_LINKEDIN_SUFFIX = re.compile(r"\s*[|\-–—]\s*LinkedIn\s*$", re.IGNORECASE)
+_SITE_SUFFIX = re.compile(r"\s*[|\-–—]\s*(LinkedIn|XING)\s*$", re.IGNORECASE)
+PROFILE_URLS = ("linkedin.com/in/", "xing.com/profile/")
 _SEPARATORS = re.compile(r"\s+[-–—|]\s+")
-_CREDENTIALS = re.compile(
-    r",?\s*\b(ph\.?d\.?|mba|msc|bsc|cissp|ceh|oscp|pmp|dott\.?(ssa)?|ing\.?|prof\.?|dr\.?|mr|ms)\b\.?", re.IGNORECASE
-)
-_NAME_TOKEN = re.compile(r"^[^\W\d_]+(?:['’\-][^\W\d_]+)*\.?$", re.UNICODE)
 _LOCATION_HINT = re.compile(r"\b(italy|italia|milan|milano|roma|rome|area|region|regione|provincia|"
                             r"united|germany|france|spain|london|paris|berlin|netherlands)\b", re.IGNORECASE)
 
@@ -48,22 +47,12 @@ def company_key(name: str) -> str:
     return re.sub(r"[^a-z0-9 ]", "", LEGAL_SUFFIXES.sub("", name.lower())).strip()
 
 
-def _clean_name(raw: str) -> tuple[str, str] | None:
-    raw = _CREDENTIALS.sub("", raw)
-    raw = re.sub(r"[^\w\s'’\-.]", " ", raw, flags=re.UNICODE)  # emoji e simboli
-    tokens = raw.split()
-    if not 2 <= len(tokens) <= 4 or not all(_NAME_TOKEN.match(t) for t in tokens):
-        return None
-    tokens = [t.rstrip(".") for t in tokens]
-    return tokens[0], " ".join(tokens[1:])
-
-
 def parse_result(title: str, snippet: str, url: str, company: str) -> Person | None:
     """Estrae una persona da un risultato di ricerca; None se non e' un profilo credibile dell'azienda."""
-    if "linkedin.com/in/" not in url:
+    if not any(p in url for p in PROFILE_URLS):
         return None
-    parts = _SEPARATORS.split(_LINKEDIN_SUFFIX.sub("", title.strip()))
-    name = _clean_name(parts[0])
+    parts = _SEPARATORS.split(_SITE_SUFFIX.sub("", title.strip()))
+    name = split_name(parts[0])
     if not name:
         return None
     key = company_key(company)
@@ -84,6 +73,7 @@ def build_queries(company: str, max_queries: int) -> list[str]:
     base = f'site:linkedin.com/in "{company}"'
     variants = [
         base,
+        f'site:xing.com/profile "{company}"',  # diffuso in area DACH: utile per aziende con sedi li'
         f'{base} (manager OR director OR head OR responsabile)',
         f'{base} (engineer OR developer OR analyst OR ingegnere OR sviluppatore)',
         f'{base} (sales OR marketing OR hr OR finance OR amministrazione)',
@@ -100,12 +90,15 @@ class DorkSource:
         self._sleep = sleep
 
     def search(self, target: Target) -> list[Person]:
-        engine = self._engine or engines.active_engine()
+        engine = engines.Cached(self._engine or engines.active_engine())
         max_q = int(os.environ.get("OSINT_DORK_MAX_QUERIES", "3"))
         found: dict[tuple[str, str], Person] = {}
-        for i, query in enumerate(build_queries(target.company, max_q)):
-            if i:
+        queries = build_queries(target.company, max_q)
+        for i, query in enumerate(queries):
+            target.check_cancel()
+            if i and not engine.from_cache:  # nessuna attesa dopo una risposta dalla cache
                 self._sleep(engine.delay + random.uniform(0, 0.5))
+            target.progress(f"query {i + 1}/{len(queries)} su {engine.label}")
             hit: Hit
             for hit in engine.search(query):
                 p = parse_result(hit.title, hit.snippet, hit.url, target.company)

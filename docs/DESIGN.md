@@ -160,3 +160,69 @@ Verificare sempre i limiti dei piani sui siti dei fornitori: non sono riportati 
   messaggi neutri, quindi non finiscono né in UI né in `jobs.error`. C'è un test dedicato.
 - `docker-compose.yml` pubblica la porta solo su `127.0.0.1`: l'istanza non è raggiungibile dalla rete locale.
 - Non esiste autenticazione: l'app va usata solo in locale.
+
+---
+# Aggiornamento v5: roadmap completata
+
+## Flusso di un job
+```
+create_job -> job_sources (una riga per fonte, pending)
+run_job:  per ogni fonte -> thread separato -> persone grezze -> dedupe.merge -> job_people
+          stato/avanzamento in job_sources; annullamento controllato ogni 0.2 s
+fine:     inferenza del formato email (email pubbliche con nome) -> profilo azienda
+UI:       /jobs/{id}/events (SSE) invia il frammento HTML a ogni cambiamento, poi "end"
+```
+Un risultato arrivato dopo l'annullamento viene scartato. Le fonti collaborano chiamando `target.check_cancel()`
+tra una richiesta e l'altra e `target.progress("...")` per l'avanzamento.
+
+## Fonti aggiunte
+| Fonte | File | Note |
+|---|---|---|
+| Sito aziendale | `sources/website.py` | link della home + sitemap con parole chiave (team, chi-siamo, contatti...); robots.txt; max `OSINT_WEBSITE_MAX_PAGES` pagine, pausa `OSINT_WEBSITE_DELAY`; schema.org `Person`, `mailto:` col nome, righe "Nome Cognome" + ruolo |
+| GitHub | `sources/github.py` | org dal profilo o dedotta (accettata solo se blog/email rimandano al dominio); `public_members` + `/users/{login}`; autori dei commit con email del dominio (scarta noreply e altri domini) |
+| Email pubbliche | `sources/public_emails.py` | dork `"@dominio"` con motore e cache dei dork; scarta indirizzi generici; collega email e nome solo se un formato lo conferma |
+| Hunter.io | `sources/hunter.py` | domain-search, chiave dell'utente; il `pattern` restituito e' un suggerimento se mancano email |
+| Dork | `sources/dorks.py` | in piu': Xing e cache (`search_cache`, `OSINT_CACHE_HOURS`) |
+
+Il riconoscimento dei nomi e' in `app/names.py` (condiviso): particelle (`de`, `van`...), titoli (PhD, Ing.),
+parole di servizio ("Chi Siamo", "Our Team") e ruoli esclusi.
+
+## Deduplica (`app/dedupe.py`)
+Stessa persona se stessa email, stessi token del nome in qualunque ordine, nomi contenuti l'uno nell'altro
+(secondo nome), oppure stesso cognome e un solo refuso nel nome (trasposizione o lettera in piu'/meno, nomi di
+almeno 5 lettere; le sostituzioni no: Mario/Marco). Confidenza: `1 - prod(1 - c)` sulle fonti distinte, max 0.99.
+
+## Email e validazione
+- `app/emails.py`: email candidate salvate per persona (`UNIQUE(person_id, address)`), formato `public` per quelle
+  gia' note; stato `candidate / confirmed / discarded`.
+- `validator.smtp_probe`: MX in ordine di preferenza, una connessione, `MAIL FROM:<>`, `RCPT TO` casuale per il
+  catch-all, poi un `RCPT TO` per indirizzo con pausa `OSINT_SMTP_DELAY`, `RSET` ogni 20; mai `DATA`.
+  Massimo `OSINT_SMTP_MAX` indirizzi per verifica, in background, opt-in con conferma.
+- Domini riservati RFC 2606 (`.example`, `.test`, `.invalid`, `.localhost`): MX e SMTP simulati (`DemoSmtp`
+  accetta solo `nome.cognome`), cosi' la demo mostra tutti gli esiti senza contattare server.
+
+## Export (`app/export.py`)
+`/jobs/{id}/export.{csv,json}` e `/companies/{id}/export.{csv,json}`; `?all=1` include le scartate.
+Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: i dati arrivano da fonti non fidate).
+
+## Variabili d'ambiente
+| Variabile | Default | Uso |
+|---|---|---|
+| `OSINT_DB` | `data/osint.db` | file SQLite |
+| `OSINT_DORK_MAX_QUERIES` / `OSINT_DORK_DELAY` | 3 / 4 | query dork per job, pausa con DuckDuckGo |
+| `OSINT_EMAIL_MAX_QUERIES` | 2 | query della fonte email pubbliche |
+| `OSINT_CACHE_HOURS` | 24 | validita' cache ricerche (0 = off) |
+| `OSINT_WEBSITE_MAX_PAGES` / `OSINT_WEBSITE_DELAY` | 8 / 1 | crawling del sito |
+| `OSINT_GITHUB_MAX_MEMBERS` / `OSINT_GITHUB_MAX_REPOS` | 30 (100 con token) / 5 | limiti GitHub |
+| `OSINT_HUNTER_LIMIT` | 10 | risultati Hunter |
+| `OSINT_SMTP_MAX` / `OSINT_SMTP_DELAY` / `OSINT_SMTP_TIMEOUT` | 50 / 1 / 10 | probe SMTP |
+| `OSINT_SMTP_HELO` / `OSINT_SMTP_FROM` | FQDN / `<>` | identita' annunciata nel probe |
+| `GITHUB_TOKEN` / `HUNTER_API_KEY` | - | alternative alle chiavi da Impostazioni |
+
+## Mappatura ATT&CK e lato difensivo (per la presentazione)
+| Passo | Tecnica | Rilevazione | Mitigazione |
+|---|---|---|---|
+| Dork LinkedIn/Xing, email pubbliche | T1593.001/.002, T1589.003 | quasi impossibile (motori di terze parti) | ridurre l'esposizione, awareness (M1017) |
+| Sito aziendale | T1594 | log web: crawling rapido di /team, /contatti, sitemap | niente organigramma nominativo, alias per i contatti |
+| GitHub | T1593.003 (code repositories) | - | email `noreply` nei commit, membership privata |
+| Probe SMTP | T1589.002 | burst di `RCPT TO` con mittente nullo, molti 550, `osint-check-*` | risposte uniformi (accept-all + bounce), rate limit su RCPT, tarpitting |

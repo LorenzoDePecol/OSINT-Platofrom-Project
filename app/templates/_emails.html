@@ -1,12 +1,52 @@
-<h2>Email candidate ({{ rows|length }})</h2>
-{% if mx is not none %}
-<p class="{{ 'ok' if mx else 'err' }}">MX per {{ domain }}: {{ 'presente' if mx else 'assente (il dominio potrebbe non ricevere posta)' }}</p>
-{% endif %}
-<table>
-  <tr><th>Nome</th><th>Formato</th><th>Email</th><th>Sintassi</th></tr>
-  {% for r in rows %}
-  <tr><td>{{ r.name }}</td><td>{{ r.format }}</td><td><code>{{ r.email }}</code></td>
-      <td>{{ "ok" if r.syntax else "no" }}</td></tr>
+<div id="emails-body"
+     {% if checking %}hx-get="/jobs/{{ job.id }}/emails" hx-trigger="every 2s" hx-target="#emails"{% endif %}>
+<h2>Email candidate ({{ emails|length }})</h2>
+{% if msg %}<p class="ok">{{ msg }}</p>{% endif %}
+{% if emails %}
+  {% set counts = namespace(confirmed=0, discarded=0, valid=0) %}
+  {% for e in emails %}
+    {% if e.state == "confirmed" %}{% set counts.confirmed = counts.confirmed + 1 %}{% endif %}
+    {% if e.state == "discarded" %}{% set counts.discarded = counts.discarded + 1 %}{% endif %}
+    {% if e.smtp == "valid" %}{% set counts.valid = counts.valid + 1 %}{% endif %}
   {% endfor %}
-</table>
-<p class="muted">Validazione SMTP / catch-all: non ancora implementata.</p>
+  <p class="muted">confermate {{ counts.confirmed }} &middot; scartate {{ counts.discarded }} &middot;
+    valide via SMTP {{ counts.valid }}
+    {% if reserved %}&middot; <b>dominio riservato (RFC 2606): MX e SMTP sono simulati</b>{% endif %}</p>
+
+  <table class="emails">
+    <tr><th>Persona</th><th>Email</th><th>Formato</th><th>Sintassi</th><th>MX</th><th>SMTP</th><th>Stato</th><th></th></tr>
+    {% for e in emails %}
+    <tr class="state-{{ e.state }}">
+      <td>{{ e.first }} {{ e.last }}</td>
+      <td><code>{{ e.address }}</code></td>
+      <td>{{ "pubblica" if e.pattern == "public" else e.pattern }}</td>
+      <td>{{ "ok" if e.syntax_ok else "no" }}</td>
+      <td>{{ "-" if e.mx is none else ("ok" if e.mx else "assente") }}</td>
+      <td><span class="badge smtp-{{ e.smtp or 'none' }}" title="{{ e.smtp_detail }}">{{ smtp_label[e.smtp] }}</span></td>
+      <td>{{ state_label[e.state] }}</td>
+      <td class="row">
+        {% if e.state != "confirmed" %}<button class="mini" hx-post="/emails/{{ e.id }}/state" hx-vals='{"state": "confirmed"}' hx-target="#emails" title="Conferma">&#10003;</button>{% endif %}
+        {% if e.state != "discarded" %}<button class="mini danger" hx-post="/emails/{{ e.id }}/state" hx-vals='{"state": "discarded"}' hx-target="#emails" title="Scarta">&#10007;</button>{% endif %}
+        {% if e.state != "candidate" %}<button class="mini secondary" hx-post="/emails/{{ e.id }}/state" hx-vals='{"state": "candidate"}' hx-target="#emails" title="Ripristina">&#8634;</button>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+
+  <div class="card">
+    <h3>Verifica SMTP <span class="badge">opt-in</span></h3>
+    <p class="muted">Apre una connessione verso l'MX del dominio e chiede <code>RCPT TO</code> per ogni indirizzo
+      (non scartato, massimo {{ smtp_max }}), <b>senza inviare messaggi</b>. Prima prova un indirizzo casuale per
+      riconoscere i server catch-all. La porta 25 in uscita è spesso bloccata e probe ripetuti possono far finire
+      il tuo IP in blacklist: usala solo nel perimetro autorizzato.</p>
+    <button class="secondary" hx-post="/jobs/{{ job.id }}/emails/verify" hx-target="#emails"
+            hx-confirm="Avviare il probe SMTP verso i server di posta di {{ c.domain }}? Usalo solo con autorizzazione."
+            {{ "disabled" if checking }}>{{ "Verifica in corso..." if checking else "Verifica SMTP" }}</button>
+  </div>
+  <p>Esporta questo job:
+    <a href="/jobs/{{ job.id }}/export.csv">CSV</a> &middot; <a href="/jobs/{{ job.id }}/export.json">JSON</a>
+    <span class="muted">(le email scartate sono escluse)</span></p>
+{% else %}
+  <p class="muted">Seleziona le persone e i formati qui sopra, poi "Genera e salva email".</p>
+{% endif %}
+</div>
