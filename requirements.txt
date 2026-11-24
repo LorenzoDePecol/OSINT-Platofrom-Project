@@ -6,3 +6,4 @@ dnspython
 requests
 beautifulsoup4
 pypdf
+pillow

@@ -22,6 +22,7 @@ from urllib.robotparser import RobotFileParser
 
 from bs4 import BeautifulSoup
 
+from .. import sitefacts
 from ..engines import USER_AGENT
 from ..names import looks_like_name, looks_like_role, name_from_local_part, person_key
 from . import http
@@ -164,6 +165,26 @@ def merge_same_source(people: list[Person]) -> list[Person]:
     return list(best.values())
 
 
+def add_site_findings(target: Target, home: str, headers: dict, pages: list[tuple[str, str]], base: str) -> None:
+    """Tecnologie (home + intestazioni), sedi e numeri aziendali dalle pagine gia' scaricate."""
+    for t in sitefacts.technologies(home, headers):
+        target.add_finding("technology", t["name"] + (f" {t['version']}" if t["version"] else ""), t["detail"],
+                           t["severity"], base, name=t["name"], version=t["version"], source=t["source"])
+    seen_offices: set[str] = set()
+    numbers: dict[str, str] = {}
+    for url, html in pages:
+        for addr in sitefacts.offices(html):
+            if addr not in seen_offices:
+                seen_offices.add(addr)
+                target.add_finding("office", addr, "Sede pubblicata sul sito (schema.org): pretesto per accessi "
+                                   "fisici, finte consegne, telefonate credibili.", "info", url)
+        for number in sitefacts.phones(html):
+            numbers.setdefault(number, url)
+    for number, url in list(numbers.items())[:10]:
+        target.add_finding("phone", number, "Numero aziendale pubblicato (fisso o numero verde): pretesto per "
+                           "telefonate di vishing. I cellulari non vengono raccolti.", "low", url)
+
+
 def load_robots(get: Callable, base: str) -> RobotFileParser:
     """robots.txt del sito `base` (condiviso con la fonte documenti)."""
     rp = RobotFileParser()
@@ -188,12 +209,17 @@ class WebsiteSource:
         self._get = get
         self._sleep = sleep
 
-    def _fetch(self, url: str) -> str | None:
+    def _fetch_full(self, url: str) -> tuple[str | None, dict]:
+        """(testo, intestazioni): le intestazioni servono a riconoscere le tecnologie (Server, X-Powered-By)."""
         resp = self._get(url)
-        ctype = resp.headers.get("Content-Type", "text/html")
+        headers = dict(getattr(resp, "headers", {}) or {})
+        ctype = headers.get("Content-Type", "text/html")
         if resp.status_code >= 400 or not any(t in ctype for t in ("html", "xml", "text")):
-            return None
-        return resp.text
+            return None, headers
+        return resp.text, headers
+
+    def _fetch(self, url: str) -> str | None:
+        return self._fetch_full(url)[0]
 
     def _robots(self, base: str) -> RobotFileParser:
         return load_robots(self._get, base)
@@ -206,7 +232,7 @@ class WebsiteSource:
         if not robots.can_fetch(USER_AGENT, base):
             raise SourceError("robots.txt non consente di visitare il sito")
         target.progress("home page")
-        home = self._fetch(base)
+        home, home_headers = self._fetch_full(base)
         if home is None:
             raise SourceError("Sito non raggiungibile o risposta non HTML")
         queue = candidate_links(home, base, target.domain)
@@ -215,6 +241,7 @@ class WebsiteSource:
             if sm:
                 queue += [u for u in sitemap_links(sm, base, target.domain) if u not in queue]
         people = extract_people(home, base, target.domain)
+        pages = [(base, home)]
         visited = 0
         for url in queue:
             if visited >= max_pages:
@@ -228,4 +255,6 @@ class WebsiteSource:
             html = self._fetch(url)
             if html:
                 people += extract_people(html, url, target.domain)
+                pages.append((url, html))
+        add_site_findings(target, home, home_headers, pages, base)
         return merge_same_source(people)
