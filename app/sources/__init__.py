@@ -7,12 +7,15 @@ from .dorks import DorkSource
 from .github import GithubSource
 from .hunter import HunterSource
 from .public_emails import PublicEmailsSource
+from .subdomains import SubdomainsSource
+from .typosquat import TyposquatSource
 from .website import WebsiteSource
 
 # Per aggiungere una fonte: creare un modulo in app/sources/ e registrarla qui.
 REGISTRY: dict[str, Source] = {s.name: s for s in (
     DemoSource(), DorkSource(), WebsiteSource(), GithubSource(), PublicEmailsSource(), HunterSource(),
     DocumentsSource(), WaybackSource(), CommonCrawlSource(), DnsMailSource(),
+    TyposquatSource(), SubdomainsSource(),
 )}
 
 
