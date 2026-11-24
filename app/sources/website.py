@@ -164,6 +164,22 @@ def merge_same_source(people: list[Person]) -> list[Person]:
     return list(best.values())
 
 
+def load_robots(get: Callable, base: str) -> RobotFileParser:
+    """robots.txt del sito `base` (condiviso con la fonte documenti)."""
+    rp = RobotFileParser()
+    try:
+        resp = get(urljoin(base, "/robots.txt"))
+    except SourceError:
+        resp = None
+    if resp is not None and resp.status_code in (401, 403):
+        rp.disallow_all = True  # come fa urllib: robots.txt protetto = niente crawling
+    elif resp is not None and resp.status_code < 400:
+        rp.parse(resp.text.splitlines())
+    else:
+        rp.allow_all = True
+    return rp
+
+
 class WebsiteSource:
     name = "website"
     label = "Sito aziendale (team, chi siamo, contatti)"
@@ -180,18 +196,7 @@ class WebsiteSource:
         return resp.text
 
     def _robots(self, base: str) -> RobotFileParser:
-        rp = RobotFileParser()
-        try:
-            resp = self._get(urljoin(base, "/robots.txt"))
-        except SourceError:
-            resp = None
-        if resp is not None and resp.status_code in (401, 403):
-            rp.disallow_all = True  # come fa urllib: robots.txt protetto = niente crawling
-        elif resp is not None and resp.status_code < 400:
-            rp.parse(resp.text.splitlines())
-        else:
-            rp.allow_all = True
-        return rp
+        return load_robots(self._get, base)
 
     def search(self, target: Target) -> list[Person]:
         base = target.website or f"https://{target.domain}"

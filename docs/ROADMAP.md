@@ -33,6 +33,7 @@ Senza autorizzazione confermata non si possono lanciare job.
 - [x] **10 - htmx/alpine vendorizzati** (`app/static/vendor/`), service worker con cache dei soli statici
 - [x] **11 - Impostazioni**: token GitHub e chiave Hunter.io, cache delle ricerche
 - [x] **12 - Script della demo** (`docs/DEMO.md`) e **slide** (`docs/SLIDES.md`, formato Marp)
+- [x] **Fonte metadati dei documenti** (`app/sources/documents.py`): autori di PDF, DOCX, XLSX, PPTX del dominio
 - [x] **Motore SearXNG** self-hosted per i dork senza chiavi (`engines.SearXng`, servizio `searxng` in docker-compose)
 
 ## Aperto
@@ -42,7 +43,6 @@ Senza autorizzazione confermata non si possono lanciare job.
 | Provare i motori API, GitHub e Hunter con account reali | parser e client testati solo con risposte simulate |
 | Provare SearXNG dalla rete dell'ITS (quali motori a monte bloccano) | pulsante "Testa" in Impostazioni; eventualmente cambiare `OSINT_SEARXNG_ENGINES` |
 | Verificare la porta 25 dalla rete dell'ITS | se bloccata, la demo del probe resta sul dominio fittizio |
-| Metadati dei documenti pubblici (autore dei PDF) | nuova fonte, `app/sources/` |
 | Autenticazione / cifratura delle chiavi | solo se l'app dovesse diventare multiutente |
 | Compilare la tabella "Team" nel README | |
 
