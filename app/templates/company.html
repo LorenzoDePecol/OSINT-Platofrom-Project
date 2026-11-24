@@ -28,7 +28,7 @@
   <form hx-post="/companies/{{ c.id }}/jobs" hx-target="#job-msg">
     <fieldset><legend>Fonti</legend>
       {% for s in sources %}
-      <label class="inline"><input type="checkbox" name="sources" value="{{ s.name }}" checked> {{ s.label }}</label>
+      <label class="inline"><input type="checkbox" name="sources" value="{{ s.name }}" {{ "checked" if s.name == "demo" }}> {{ s.label }}</label>
       {% endfor %}
     </fieldset>
     <button {{ "disabled" if not c.authorized }}>Avvia job</button>

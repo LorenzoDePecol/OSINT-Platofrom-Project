@@ -1,0 +1,97 @@
+import pytest
+
+from app.sources import REGISTRY, Target
+from app.sources.dorks import (
+    DorkError,
+    DorkSource,
+    build_queries,
+    company_key,
+    parse_ddg_html,
+    parse_result,
+)
+
+LI = "https://it.linkedin.com/in/mario-rossi-123"
+
+
+def test_company_key():
+    assert company_key("Acme S.r.l.") == "acme"
+    assert company_key("Acme Inc.") == "acme"
+
+
+@pytest.mark.parametrize("title,expected", [
+    ("Mario Rossi - CTO - Acme | LinkedIn", ("Mario", "Rossi", "CTO")),
+    ("Mario Rossi – Software Engineer – Acme S.r.l. - LinkedIn", ("Mario", "Rossi", "Software Engineer")),
+    ("Luca D'Angelo - Security Engineer - Acme", ("Luca", "D'Angelo", "Security Engineer")),
+    ("Maria De Pecol, PhD - Head of Data - Acme | LinkedIn", ("Maria", "De Pecol", "Head of Data")),
+    ("José Núñez 🚀 - Sales - Acme | LinkedIn", ("José", "Núñez", "Sales")),
+    ("Anna Verdi - Milan, Italy - Acme | LinkedIn", ("Anna", "Verdi", "")),
+])
+def test_parse_titles(title, expected):
+    p = parse_result(title, "", LI, "Acme S.r.l.")
+    assert p and (p.first, p.last, p.role) == expected
+    assert p.confidence == 0.6 and p.source == "dorks"
+
+
+def test_snippet_only_has_lower_confidence():
+    p = parse_result("Mario Rossi - CTO | LinkedIn", "CTO presso Acme. Milano", LI, "Acme")
+    assert p and p.confidence == 0.4
+
+
+@pytest.mark.parametrize("title,snippet,url", [
+    ("Mario Rossi - CTO - Altra | LinkedIn", "lavora altrove", LI),           # azienda diversa
+    ("Acme - Company | LinkedIn", "", "https://www.linkedin.com/company/acme"),  # non un profilo
+    ("Rossi - Acme | LinkedIn", "", LI),                                        # un solo token
+    ("Top 10 consigli per Acme | LinkedIn", "Acme", LI),                        # non e' un nome
+    ("Mario Rossi - Acme", "", "https://example.com/mario"),                    # non LinkedIn
+])
+def test_rejects_false_positives(title, snippet, url):
+    assert parse_result(title, snippet, url, "Acme") is None
+
+
+DDG_HTML = """
+<div class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fit.linkedin.com%2Fin%2Fmario-rossi-123&rut=x">Mario Rossi - CTO - Acme | LinkedIn</a>
+<a class="result__snippet">Milano - CTO presso Acme</a></div>
+<div class="result"><a class="result__a" href="https://it.linkedin.com/in/giulia-bianchi">Giulia Bianchi - CEO - Acme | LinkedIn</a></div>
+<div class="result"><a class="result__a" href="https://it.linkedin.com/in/x">Qualcuno - Altra Spa | LinkedIn</a></div>
+"""
+
+
+def test_parse_ddg_html_unwraps_redirect():
+    rows = parse_ddg_html(DDG_HTML)
+    assert len(rows) == 3 and rows[0][2] == "https://it.linkedin.com/in/mario-rossi-123"
+
+
+def test_challenge_page_raises():
+    with pytest.raises(DorkError):
+        parse_ddg_html('<form id="challenge-form"></form>')
+
+
+def test_build_queries_limit():
+    qs = build_queries("Acme", 2)
+    assert len(qs) == 2 and qs[0] == 'site:linkedin.com/in "Acme"'
+
+
+def test_search_dedupes_across_queries_and_sleeps_between(monkeypatch):
+    monkeypatch.setenv("OSINT_DORK_MAX_QUERIES", "3")
+    monkeypatch.setenv("OSINT_DORK_DELAY", "0")
+    pauses, queries = [], []
+
+    def fetch(q):
+        queries.append(q)
+        return DDG_HTML
+
+    people = DorkSource(fetch=fetch, sleep=pauses.append).search(Target("Acme", "acme.example"))
+    assert len(queries) == 3 and len(pauses) == 2           # attesa tra le query, non prima della prima
+    assert sorted(p.last for p in people) == ["Bianchi", "Rossi"]  # deduplicati, "Altra Spa" scartata
+
+
+def test_search_propagates_block():
+    def fetch(q):
+        raise DorkError("429")
+
+    with pytest.raises(DorkError):
+        DorkSource(fetch=fetch).search(Target("Acme", "acme.example"))
+
+
+def test_registered():
+    assert "dorks" in REGISTRY

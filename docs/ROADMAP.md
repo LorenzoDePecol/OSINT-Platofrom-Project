@@ -25,7 +25,7 @@ Senza autorizzazione confermata non si possono lanciare job.
 |---|---|---|---|
 | B | **Progresso in tempo reale (SSE)** al posto del polling; progresso per fonte; annullamento anche durante una singola fonte | `app/jobs.py`, `app/main.py` | i job girano gia' in un thread, ma l'annullamento agisce solo tra una fonte e l'altra |
 | C | Email salvate (tabella `emails` collegata a `job_people`), tabella modificabile (scarta/conferma) | `app/db.py`, template | le persone dei job sono gia' salvate (`job_people`); mancano email e conferma/scarto |
-| 1 | Fonte **dork** su motori di ricerca (LinkedIn indicizzato, Xing) + parser "Nome Cognome - Ruolo - Azienda" | `app/sources/dorks.py` | **[parallelo]** rate limit, cache, opzione API SerpAPI/Bing |
+| 1 | Fonte **dork**: parser titoli e deduplica fatti (`app/sources/dorks.py`, motore DuckDuckGo HTML). **Aperto**: DuckDuckGo risponde 202 (anti-bot) alle richieste scriptate, quindi serve un motore via **API con chiave** (SerpAPI, Brave Search, Google Programmable Search) come `Engine` alternativo; aggiungere Xing e cache | `app/sources/dorks.py` | il parser e' testato solo su HTML di esempio, non su risposte reali |
 | 2 | Fonte **sito aziendale** (usa il `website` del profilo; team/contatti, robots.txt) | `app/sources/website.py` | **[parallelo]** |
 | 3 | Fonte **GitHub** (membri org, autori commit) | `app/sources/github.py` | **[parallelo]** token in `.env` |
 | 4 | Fonte **email pubbliche + inferenza formato** | `app/sources/public_emails.py`, `app/emailgen.py` | dedurre il pattern dominante e salvarlo nel profilo |
