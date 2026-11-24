@@ -8,5 +8,5 @@
     {% include "_job_body.html" %}
   </div>
 </section>
-<section id="emails"></section>
+<section id="emails">{% if emails %}{% include "_emails.html" %}{% endif %}</section>
 {% endblock %}

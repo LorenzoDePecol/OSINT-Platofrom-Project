@@ -72,9 +72,49 @@ def test_job_flow_in_app():
     assert client.get("/jobs/999").status_code == 404
 
 
-def test_emails():
-    r = client.post("/emails", data={"domain": "a.it", "names": ["Mario|Rossi"], "formats": ["first.last"]})
-    assert "mario.rossi@a.it" in r.text
+def _done_job():
+    cid = _create().headers["HX-Redirect"].rsplit("/", 1)[1]
+    return client.post(f"/companies/{cid}/jobs", data={"sources": ["demo"]}).headers["HX-Redirect"].rsplit("/", 1)[1]
+
+
+def test_email_flow_generate_confirm_discard_verify():
+    from app import emails, jobs
+
+    jid = _done_job()
+    people = jobs.job_people(int(jid))
+    rossi = next(p["id"] for p in people if p["last"] == "Rossi")
+    r = client.post(f"/jobs/{jid}/emails", data={"person_ids": [rossi], "formats": ["first.last", "flast"],
+                                                  "check_mx": "1"})
+    assert r.status_code == 200 and "mario.rossi@acme.example" in r.text and "mrossi@acme.example" in r.text
+    assert "simulati" in r.text  # dominio .example
+    rows = {e["address"]: e for e in emails.job_emails(int(jid))}
+    assert len(rows) == 2 and rows["mario.rossi@acme.example"]["mx"] == 1
+    # rigenerare non duplica
+    client.post(f"/jobs/{jid}/emails", data={"person_ids": [rossi], "formats": ["first.last"]})
+    assert len(emails.job_emails(int(jid))) == 2
+
+    flast = rows["mrossi@acme.example"]["id"]
+    assert client.post(f"/emails/{flast}/state", data={"state": "discarded"}).status_code == 200
+    assert client.post(f"/emails/{flast}/state", data={"state": "boh"}).status_code == 400
+    assert client.post("/emails/999/state", data={"state": "confirmed"}).status_code == 404
+
+    r = client.post(f"/jobs/{jid}/emails/verify")  # demo: probe simulato, eseguito in background
+    assert "Verifica SMTP avviata su 1" in r.text
+    after = {e["address"]: e for e in emails.job_emails(int(jid))}
+    assert after["mario.rossi@acme.example"]["smtp"] == "valid"
+    assert after["mrossi@acme.example"]["smtp"] == ""          # scartata: non verificata
+    page = client.get(f"/jobs/{jid}").text
+    assert "mario.rossi@acme.example" in page and "valida" in page
+
+
+def test_email_generation_errors():
+    jid = _done_job()
+    assert client.post(f"/jobs/{jid}/emails", data={"formats": ["flast"]}).status_code == 400
+    from app import jobs
+    pid = jobs.job_people(int(jid))[0]["id"]
+    assert client.post(f"/jobs/{jid}/emails", data={"person_ids": [pid], "formats": ["x"]}).status_code == 400
+    assert client.post(f"/jobs/{jid}/emails/verify").status_code == 400  # nessuna email
+    assert client.post("/jobs/999/emails", data={"person_ids": [1]}).status_code == 404
 
 
 def test_ui_works_offline():

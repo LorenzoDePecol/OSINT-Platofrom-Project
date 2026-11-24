@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Stre
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import apikeys, companies, emailgen, engines, jobs, settings, validator
+from . import apikeys, companies, emailgen, emails, engines, jobs, settings, validator
 from .sources import REGISTRY
 
 BASE = Path(__file__).parent
@@ -19,6 +19,7 @@ BASE = Path(__file__).parent
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     jobs.recover_interrupted()  # job rimasti attivi dopo un riavvio
+    emails.recover_interrupted()  # verifiche SMTP rimaste a meta'
     yield
 
 
@@ -130,9 +131,12 @@ def _job_or_404(job_id: int):
 
 
 def _job_context(job) -> dict:
+    company = companies.get_company(job["company_id"])
     return {
         "job": job,
-        "c": companies.get_company(job["company_id"]),
+        "c": company,
+        "default_formats": [company["email_pattern"]] if company and company["email_pattern"] else
+                           list(emailgen.PATTERNS)[:2],
         "people": jobs.job_people(job["id"]),
         "job_sources": jobs.job_sources(job["id"]),
         "source_label": {n: s.label for n, s in REGISTRY.items()},
@@ -163,7 +167,12 @@ def create_job(company_id: int, background: BackgroundTasks, sources: list[str] 
 
 @app.get("/jobs/{job_id}", response_class=HTMLResponse)
 def job_detail(request: Request, job_id: int):
-    return templates.TemplateResponse(request, "job.html", _job_context(_job_or_404(job_id)))
+    job = _job_or_404(job_id)
+    ctx = _job_context(job)
+    ctx.update(emails=emails.job_emails(job_id), msg="", checking=emails.checking(job_id),
+               state_label=emails.STATE_LABEL, smtp_label=emails.SMTP_LABEL, smtp_max=emails.smtp_max(),
+               reserved=validator.is_reserved(ctx["c"]["domain"]))
+    return templates.TemplateResponse(request, "job.html", ctx)
 
 
 @app.get("/jobs/{job_id}/body", response_class=HTMLResponse)
@@ -220,22 +229,66 @@ def rerun_job(job_id: int, background: BackgroundTasks):
     return RedirectResponse(f"/jobs/{new_id}", status_code=303)
 
 
-@app.post("/emails", response_class=HTMLResponse)
-def emails(
+# ---- email candidate (task C) e verifica SMTP (task 6) -------------------------------------------
+
+def _emails_fragment(request: Request, job, msg: str = "", status_code: int = 200) -> HTMLResponse:
+    company = companies.get_company(job["company_id"])
+    return templates.TemplateResponse(request, "_emails.html", {
+        "job": job, "c": company, "emails": emails.job_emails(job["id"]), "msg": msg,
+        "checking": emails.checking(job["id"]), "state_label": emails.STATE_LABEL,
+        "smtp_label": emails.SMTP_LABEL, "smtp_max": emails.smtp_max(),
+        "reserved": validator.is_reserved(company["domain"]) if company else False,
+    }, status_code=status_code)
+
+
+@app.get("/jobs/{job_id}/emails", response_class=HTMLResponse)
+def job_emails(request: Request, job_id: int):
+    return _emails_fragment(request, _job_or_404(job_id))
+
+
+@app.post("/jobs/{job_id}/emails", response_class=HTMLResponse)
+def generate_emails(
     request: Request,
-    domain: str = Form(...),
-    names: list[str] = Form(default=[]),  # "Nome|Cognome"
+    job_id: int,
+    person_ids: list[int] = Form(default=[]),
     formats: list[str] = Form(default=[]),
     check_mx: str = Form(None),
 ):
-    mx = validator.has_mx(domain) if check_mx else None
-    rows = []
-    for n in names:
-        first, _, last = n.partition("|")
-        for fmt, addr in emailgen.generate(first, last, domain, formats or None).items():
-            rows.append({"name": f"{first} {last}", "format": fmt, "email": addr,
-                         "syntax": validator.valid_syntax(addr)})
-    return templates.TemplateResponse(request, "_emails.html", {"rows": rows, "mx": mx, "domain": domain})
+    job = _job_or_404(job_id)
+    if job["status"] in jobs.ACTIVE:
+        return _error("Attendi la fine del job")
+    try:
+        n = emails.generate_for_job(job_id, person_ids, formats, bool(check_mx))
+    except emails.EmailError as e:
+        return _error(str(e))
+    return _emails_fragment(request, job, f"{n} nuove email candidate.")
+
+
+@app.post("/emails/{email_id}/state", response_class=HTMLResponse)
+def email_state(request: Request, email_id: int, state: str = Form(...)):
+    e = emails.get_email(email_id)
+    if e is None:
+        raise HTTPException(404, "Email non trovata")
+    try:
+        emails.set_state(email_id, state)
+    except emails.EmailError as err:
+        return _error(str(err))
+    return _emails_fragment(request, jobs.get_job(e["job_id"]))
+
+
+@app.post("/jobs/{job_id}/emails/verify", response_class=HTMLResponse)
+def verify_emails(request: Request, job_id: int, background: BackgroundTasks):
+    """Probe SMTP (opt-in): RCPT TO senza inviare messaggi, in background."""
+    job = _job_or_404(job_id)
+    company = companies.get_company(job["company_id"])
+    if not company or not company["authorized"]:
+        return _error("Il profilo non risulta autorizzato", 403)
+    try:
+        ids = emails.start_smtp_check(job_id)
+    except emails.EmailError as e:
+        return _error(str(e))
+    background.add_task(emails.run_smtp_check, job_id, ids)
+    return _emails_fragment(request, job, f"Verifica SMTP avviata su {len(ids)} indirizzi.")
 
 
 # ---- impostazioni: motori di ricerca API --------------------------------------------------------
