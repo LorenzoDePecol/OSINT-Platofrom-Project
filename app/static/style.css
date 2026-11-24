@@ -1,0 +1,13 @@
+body{font-family:system-ui,sans-serif;margin:0;background:#f8fafc;color:#0f172a}
+header{background:#0f172a;color:#fff;padding:1rem 2rem;display:flex;gap:1rem;align-items:baseline}
+header h1{margin:0;font-size:1.3rem}header span{opacity:.7;font-size:.85rem}
+main{max-width:900px;margin:1rem auto;padding:0 1rem}
+section{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:1rem 1.5rem;margin-bottom:1rem}
+section:empty{display:none}
+label{display:block;margin:.5rem 0}label.inline{display:inline-block;margin-right:1rem}
+input:not([type=checkbox]){display:block;width:100%;padding:.4rem;box-sizing:border-box}
+button{background:#2563eb;color:#fff;border:0;padding:.5rem 1rem;border-radius:6px;cursor:pointer}
+button:disabled{background:#94a3b8;cursor:not-allowed}
+table{border-collapse:collapse;width:100%;margin:.5rem 0}td,th{border-bottom:1px solid #e2e8f0;padding:.3rem;text-align:left}
+.ok{color:#15803d}.err{color:#b91c1c}.muted{color:#64748b;font-size:.85rem}
+.htmx-indicator{opacity:0}.htmx-request .htmx-indicator{opacity:1}

@@ -1,0 +1,9 @@
+[tool.ruff]
+line-length = 100
+exclude = [".venv"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Form"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

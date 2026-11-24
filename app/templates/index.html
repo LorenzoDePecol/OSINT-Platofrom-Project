@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OSINT Platform</title>
+  <link rel="manifest" href="/static/manifest.json">
+  <link rel="icon" href="/static/icon.svg">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="stylesheet" href="/static/style.css">
+  <!-- TODO: vendorizzare htmx/alpine in static/ per demo offline -->
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <script defer src="https://unpkg.com/alpinejs@3.14.8/dist/cdn.min.js"></script>
+</head>
+<body>
+<header><h1>OSINT Platform</h1><span>progetto didattico &middot; solo uso autorizzato</span></header>
+<main>
+  <section x-data="{ ok: false }">
+    <h2>1. Target e fonti</h2>
+    <form hx-post="/search" hx-target="#people" hx-indicator="#spin">
+      <label>Azienda <input name="company" required placeholder="Acme S.r.l."></label>
+      <label>Dominio email <input name="domain" required placeholder="acme.example"></label>
+      <fieldset><legend>Fonti</legend>
+        {% for s in sources %}
+        <label class="inline"><input type="checkbox" name="sources" value="{{ s.name }}" checked> {{ s.label }}</label>
+        {% endfor %}
+      </fieldset>
+      <label class="inline"><input type="checkbox" name="authorized" value="1" x-model="ok">
+        Dichiaro di avere l'autorizzazione (o che il target &egrave; proprio/fittizio)</label>
+      <button :disabled="!ok">Cerca dipendenti</button>
+      <span id="spin" class="htmx-indicator">in corso&hellip;</span>
+    </form>
+  </section>
+  <section id="people"></section>
+  <section id="emails"></section>
+</main>
+<script>
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+</script>
+</body>
+</html>

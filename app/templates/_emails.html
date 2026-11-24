@@ -1,0 +1,12 @@
+<h2>3. Email candidate ({{ rows|length }})</h2>
+{% if mx is not none %}
+<p class="{{ 'ok' if mx else 'err' }}">MX per {{ domain }}: {{ 'presente' if mx else 'assente (il dominio potrebbe non ricevere posta)' }}</p>
+{% endif %}
+<table>
+  <tr><th>Nome</th><th>Formato</th><th>Email</th><th>Sintassi</th></tr>
+  {% for r in rows %}
+  <tr><td>{{ r.name }}</td><td>{{ r.format }}</td><td><code>{{ r.email }}</code></td>
+      <td>{{ "ok" if r.syntax else "no" }}</td></tr>
+  {% endfor %}
+</table>
+<p class="muted">Validazione SMTP / catch-all: non ancora implementata.</p>
