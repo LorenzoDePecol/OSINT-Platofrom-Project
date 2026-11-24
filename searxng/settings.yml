@@ -1,0 +1,29 @@
+# Configurazione di SearXNG per l'OSINT Platform (vedi docs/DESIGN.md, "Motore SearXNG").
+# Parte dalle impostazioni predefinite di SearXNG e cambia solo cio' che serve all'app.
+# La secret_key NON sta qui: arriva dalla variabile SEARXNG_SECRET (vedi docker-compose.yml e .env.example).
+use_default_settings: true
+
+general:
+  instance_name: "OSINT Platform (locale)"
+
+server:
+  # istanza privata, usata solo dall'app: niente limiter (richiederebbe Valkey/Redis)
+  limiter: false
+  public_instance: false
+  image_proxy: false
+
+search:
+  # l'app legge i risultati in JSON: senza "json" SearXNG risponde 403
+  formats:
+    - html
+    - json
+  safe_search: 0
+
+# Motori web usati dall'app (OSINT_SEARXNG_ENGINES li richiede per nome a ogni ricerca).
+# Nei default di SearXNG sono attivi solo "duckduckgo" e "google cse": abilitiamo anche yahoo e bing,
+# cosi' se un motore blocca le richieste ne restano altri.
+engines:
+  - name: yahoo
+    disabled: false
+  - name: bing
+    disabled: false

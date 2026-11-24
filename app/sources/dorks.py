@@ -9,7 +9,7 @@ Limiti noti (da citare nella presentazione):
 - nomi composti ("De Pecol"): il primo token e' il nome, il resto il cognome;
 - possono comparire ex dipendenti o omonimi: il punteggio di confidenza e' indicativo.
 
-Il motore (SerpAPI, Brave, Google CSE o DuckDuckGo) si sceglie dalla pagina Impostazioni (`app/engines.py`).
+Il motore (SerpAPI, Brave, Google CSE, SearXNG o DuckDuckGo) si sceglie dalla pagina Impostazioni (`app/engines.py`).
 Le risposte restano in cache per OSINT_CACHE_HOURS ore (default 24): rilanciare un job non consuma quota.
 Variabili d'ambiente opzionali:
   OSINT_DORK_DELAY        secondi tra le query con DuckDuckGo (default 4)

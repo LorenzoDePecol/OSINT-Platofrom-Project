@@ -39,6 +39,7 @@ class Field:
     name: str
     label: str
     secret: bool = True
+    env: str = ""  # variabile d'ambiente letta se il campo non e' stato salvato da UI (es. URL di SearXNG in Docker)
 
 
 # ---- parser delle risposte (funzioni pure, testabili senza rete) -------------------------
@@ -56,6 +57,11 @@ def parse_brave(data: dict) -> list[Hit]:
 def parse_google_cse(data: dict) -> list[Hit]:
     return [Hit(r.get("title", ""), r.get("snippet", ""), r.get("link", ""))
             for r in data.get("items", [])]
+
+
+def parse_searxng(data: dict) -> list[Hit]:
+    return [Hit(r.get("title", ""), r.get("content", ""), r.get("url", ""))
+            for r in data.get("results", []) if r.get("url")]
 
 
 def parse_ddg_html(html: str) -> list[Hit]:
@@ -148,6 +154,66 @@ class GoogleCse:
         return parse_google_cse(data)
 
 
+class SearXng:
+    """Istanza SearXNG self-hosted (container `searxng` in docker-compose): nessuna chiave, nessun account.
+
+    SearXNG interroga a sua volta Google, DuckDuckGo, Bing...: con troppe richieste ravvicinate i motori a monte
+    bloccano, quindi la pausa tra le query e' piu' lunga che con le API (`OSINT_SEARXNG_DELAY`, default 3 s).
+
+    I motori a monte sono indicati esplicitamente (`OSINT_SEARXNG_ENGINES`): cosi' l'app sa quali ha interrogato e
+    distingue "nessun risultato" (almeno un motore ha risposto) da "tutti i motori bloccati" (errore).
+    Default scelto provando l'istanza (11/2026): `google cse` e `yahoo` rispettano `site:`; `bing` lo ignora ma i
+    risultati fuori tema vengono scartati dal parser dei dork; `duckduckgo` e' spesso bloccato ma su altre reti va.
+    """
+
+    id, label = "searxng", "SearXNG (self-hosted, senza chiave)"
+    DEFAULT_ENGINES = "google cse,yahoo,bing,duckduckgo"
+
+    def __init__(self, url: str):
+        url = url.strip().rstrip("/")
+        if urlparse(url).scheme not in ("http", "https") or not urlparse(url).netloc:
+            raise EngineError("SearXNG: l'URL dell'istanza deve iniziare con http:// o https://")
+        self.url = url
+
+    @property
+    def delay(self) -> float:
+        return float(os.environ.get("OSINT_SEARXNG_DELAY", "3"))
+
+    @property
+    def upstream(self) -> list[str]:
+        raw = os.environ.get("OSINT_SEARXNG_ENGINES") or self.DEFAULT_ENGINES
+        return [e.strip() for e in raw.split(",") if e.strip()]
+
+    def search(self, query: str) -> list[Hit]:
+        upstream = self.upstream
+        try:
+            resp = requests.get(f"{self.url}/search",
+                                params={"q": query, "format": "json", "pageno": 1, "safesearch": 0,
+                                        "engines": ",".join(upstream)},
+                                headers={"Accept": "application/json", "User-Agent": USER_AGENT}, timeout=TIMEOUT)
+        except requests.RequestException as e:
+            raise EngineError(f"SearXNG non raggiungibile su {self.url}: il container e' avviato? "
+                              f"({type(e).__name__})") from None
+        if resp.status_code == 403:
+            raise EngineError("SearXNG rifiuta il formato JSON: aggiungi 'json' a search.formats in settings.yml")
+        if resp.status_code == 429:
+            raise EngineError("SearXNG ha limitato le richieste: disattiva il limiter (server.limiter: false)")
+        _check(resp)
+        try:
+            data = resp.json()
+        except ValueError:
+            raise EngineError("Risposta non valida da SearXNG (e' davvero un'istanza SearXNG?)") from None
+        hits = parse_searxng(data)
+        down = {str(e[0]): str(e[1]) for e in data.get("unresponsive_engines") or []
+                if isinstance(e, (list, tuple)) and len(e) >= 2}
+        if not hits and down and all(name in down for name in upstream):
+            # tutti i motori interrogati hanno bloccato o sono andati in timeout: non e' un vero "0 risultati"
+            detail = ", ".join(f"{n} ({r})" for n, r in list(down.items())[:4])
+            raise EngineError(f"SearXNG: tutti i motori a monte sono bloccati o non rispondono: {detail}. "
+                              "Riprova piu' tardi o cambia OSINT_SEARXNG_ENGINES")
+        return hits
+
+
 class Ddg:
     """Senza chiave, ma DuckDuckGo blocca spesso le richieste scriptate (HTTP 202). Solo come ripiego."""
 
@@ -179,6 +245,7 @@ class EngineSpec:
     signup_url: str
     note: str
     build: type = field(compare=False, default=object)
+    link_label: str = "Ottieni la chiave"
 
 
 SPECS: tuple[EngineSpec, ...] = (
@@ -193,6 +260,13 @@ SPECS: tuple[EngineSpec, ...] = (
                "https://programmablesearchengine.google.com/",
                "Serve una chiave API Google e un motore configurato per cercare su tutto il web. "
                "Quota giornaliera limitata.", GoogleCse),
+    EngineSpec("searxng", SearXng.label,
+               (Field("url", "URL dell'istanza", secret=False, env="OSINT_SEARXNG_URL"),),
+               "https://docs.searxng.org/admin/installation-docker.html",
+               "Metamotore open source avviato in locale (servizio searxng di docker-compose): nessuna chiave, "
+               "nessuna quota. Con Docker l'URL e' gia' impostato; fuori da Docker usa http://127.0.0.1:8888. "
+               "Interroga a sua volta Google, DuckDuckGo e altri, che possono bloccarlo se le richieste sono troppe.",
+               SearXng, link_label="Guida all'installazione"),
 )
 SPEC_BY_ID = {s.id: s for s in SPECS}
 
@@ -202,7 +276,9 @@ def setting_key(engine_id: str, field_name: str) -> str:
 
 
 def credentials(spec: EngineSpec) -> dict[str, str]:
-    return {f.name: settings.get(setting_key(spec.id, f.name)) or "" for f in spec.fields}
+    """Valori dei campi: prima quelli salvati da UI, poi l'eventuale variabile d'ambiente del campo."""
+    return {f.name: settings.get(setting_key(spec.id, f.name)) or (os.environ.get(f.env, "") if f.env else "")
+            for f in spec.fields}
 
 
 def is_configured(spec: EngineSpec) -> bool:

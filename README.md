@@ -22,12 +22,15 @@ pip install -r requirements-dev.txt
 uvicorn app.main:app --reload
 ```
 Poi aprire http://localhost:8000. La UI e' installabile come PWA dal browser.
+Con Docker parte anche **SearXNG** (motore per i dork senza chiavi API, gia' configurato); senza Docker si avvia
+da solo con `docker compose up -d searxng` e si imposta `http://127.0.0.1:8888` in Impostazioni.
 Con la fonte `demo` e un dominio fittizio si prova tutto il flusso senza toccare servizi esterni.
 
 ## Stato
 Roadmap completata (vedi [docs/ROADMAP.md](docs/ROADMAP.md)):
 - **profili azienda** con autorizzazione obbligatoria, org GitHub, formato email manuale o dedotto;
-- **fonti**: demo, dork LinkedIn/Xing (SerpAPI, Brave, Google CSE, DuckDuckGo, con cache), sito aziendale,
+- **fonti**: demo, dork LinkedIn/Xing (SearXNG self-hosted senza chiavi, SerpAPI, Brave, Google CSE, DuckDuckGo,
+  con cache), sito aziendale,
   GitHub, email pubbliche, Hunter.io;
 - **job** in background con progresso in tempo reale (SSE) e annullamento immediato;
 - **deduplica** tra fonti con punteggio di confidenza e **inferenza del formato** email;

@@ -6,7 +6,8 @@
   <h2>Motore di ricerca per i dork</h2>
   <p class="muted">DuckDuckGo e Google bloccano le richieste automatiche: per risultati affidabili configura un motore
     con API, usando <b>il tuo account</b>. Le chiavi restano in questa istanza locale (database SQLite, in chiaro) e non
-    vengono mai mostrate di nuovo n&eacute; committate. Ogni test e ogni job consumano la quota del tuo piano.</p>
+    vengono mai mostrate di nuovo n&eacute; committate. Ogni test e ogni job consumano la quota del tuo piano.
+    In alternativa, senza chiavi n&eacute; account: <b>SearXNG</b>, il metamotore che gira in locale accanto all'app.</p>
 
   <form hx-post="/settings/active" hx-target="#active-msg">
     <p>Motore attivo:
@@ -26,7 +27,7 @@
   <div class="card" style="border:0;padding:0;margin:0">
     <h3>{{ card.spec.label }}
       <span class="badge {{ 'st-done' if card.configured else '' }}">{{ "configurato" if card.configured else "non configurato" }}</span></h3>
-    <p class="muted">{{ card.spec.note }} <a href="{{ card.spec.signup_url }}" target="_blank" rel="noopener noreferrer">Ottieni la chiave</a></p>
+    <p class="muted">{{ card.spec.note }} <a href="{{ card.spec.signup_url }}" target="_blank" rel="noopener noreferrer">{{ card.spec.link_label }}</a></p>
     <form hx-post="/settings/engine/{{ card.spec.id }}" hx-target="#msg-{{ card.spec.id }}">
       {% for fd in card.fields %}
       <label>{{ fd.f.label }}
