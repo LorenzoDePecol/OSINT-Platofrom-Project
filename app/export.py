@@ -55,13 +55,25 @@ def company_data(company_id: int, include_discarded: bool = False) -> list[dict]
     return _people("company_id = ?", (company_id,), include_discarded)
 
 
-def to_json(company: dict, people: list[dict], scope: str) -> str:
+def findings_data(where: str, args: tuple) -> list[dict]:
+    """Informazioni sull'organizzazione (non persone) dei job selezionati."""
+    with connect() as c:
+        rows = c.execute(
+            f"SELECT f.*, j.id AS job FROM job_findings f JOIN jobs j ON j.id = f.job_id WHERE j.{where}"
+            " ORDER BY f.job_id, f.id", args).fetchall()
+    return [{"job": r["job"], "source": r["source"], "kind": r["kind"], "severity": r["severity"],
+             "title": r["title"], "detail": r["detail"], "url": r["url"], "data": json.loads(r["data"] or "{}")}
+            for r in rows]
+
+
+def to_json(company: dict, people: list[dict], scope: str, findings: list[dict] | None = None) -> str:
     return json.dumps({
         "exported_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "scope": scope,
         "company": {k: company[k] for k in ("name", "domain", "website", "github_org", "email_pattern",
                                             "email_pattern_source", "auth_note")},
         "people": people,
+        "findings": findings or [],
     }, ensure_ascii=False, indent=2)
 
 

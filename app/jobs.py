@@ -12,6 +12,7 @@ La UI riceve gli aggiornamenti via Server-Sent Events (`GET /jobs/{id}/events`, 
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 from dataclasses import replace
@@ -24,6 +25,13 @@ ACTIVE = ("pending", "running")
 STATUS_LABEL = {
     "pending": "in attesa", "running": "in corso", "done": "completato",
     "failed": "fallito", "cancelled": "annullato", "skipped": "saltata",
+}
+SEVERITY_LABEL = {"high": "alta", "medium": "media", "low": "bassa", "info": "info"}
+FINDING_KIND = {
+    "mail_provider": "Posta", "spf": "SPF", "dmarc": "DMARC", "dkim": "DKIM", "mta_sts": "MTA-STS",
+    "saas": "Servizio usato", "dns_hosting": "DNS", "typosquat": "Dominio simile", "subdomain": "Sottodominio",
+    "technology": "Tecnologia", "office": "Sede", "phone": "Telefono", "exif": "Metadati immagine",
+    "username": "Username", "roles": "Ruoli",
 }
 POLL = 0.2  # secondi tra un controllo e l'altro mentre una fonte lavora
 
@@ -188,7 +196,9 @@ def run_job(job_id: int) -> None:
         ok_sources += 1
         raw += [p if p.source else replace(p, source=name) for p in result]
         found = _store_people(job_id, raw)
-        _set_source(job_id, name, "done", found=len(result))
+        _store_findings(job_id, name, target.findings)
+        extra = {"note": f"{len(target.findings)} informazioni sull'organizzazione"} if target.findings else {}
+        _set_source(job_id, name, "done", found=len(result), **extra)  # senza: resta l'ultimo avanzamento
     status = "done" if ok_sources else "failed"
     if ok_sources:
         infer_email_pattern(job_id, company["id"], hint)
@@ -212,6 +222,26 @@ def _store_people(job_id: int, raw: list[Person]) -> int:
             [(job_id, p.first, p.last, p.role, p.source, p.url, p.confidence, p.email) for p in merged])
         c.execute("UPDATE jobs SET found=? WHERE id=?", (len(merged), job_id))
     return len(merged)
+
+
+SEVERITY_ORDER = "CASE severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END"
+
+
+def _store_findings(job_id: int, source: str, findings: list) -> None:
+    if not findings:
+        return
+    with connect() as c:
+        c.executemany(
+            "INSERT INTO job_findings (job_id, source, kind, title, detail, severity, url, data)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [(job_id, source, f.kind, f.title[:300], f.detail[:2000], f.severity, f.url[:500],
+              json.dumps(f.data, ensure_ascii=False, default=str)[:20000]) for f in findings])
+
+
+def job_findings(job_id: int) -> list[sqlite3.Row]:
+    with connect() as c:
+        return c.execute(f"SELECT * FROM job_findings WHERE job_id=? ORDER BY {SEVERITY_ORDER}, kind, id",
+                         (job_id,)).fetchall()
 
 
 def infer_email_pattern(job_id: int, company_id: int, hint: str | None = None) -> str:

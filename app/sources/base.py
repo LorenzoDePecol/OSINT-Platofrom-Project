@@ -21,6 +21,24 @@ class Person:
         return f"{self.first} {self.last}".strip()
 
 
+SEVERITIES = ("high", "medium", "low", "info")  # dalla piu' grave
+
+
+@dataclass(frozen=True)
+class Finding:
+    """Informazione sull'organizzazione che non e' una persona (posta, domini simili, sottodomini, tecnologie...).
+
+    `severity` indica quanto l'informazione aiuta un attaccante: high / medium / low / info.
+    `data` contiene i valori grezzi (record DNS, versioni...) per l'export JSON.
+    """
+    kind: str
+    title: str
+    detail: str = ""
+    severity: str = "info"
+    url: str = ""
+    data: dict = field(default_factory=dict)
+
+
 class SourceError(RuntimeError):
     """Errore di una fonte (rete, quota, configurazione). Il messaggio non contiene mai chiavi API."""
 
@@ -47,6 +65,13 @@ class Target:
     # forniti dal job: annullamento cooperativo e avanzamento testuale ("query 2/3")
     cancelled: Callable[[], bool] = _never
     progress: Callable[[str], None] = _ignore
+    findings: list[Finding] = field(default_factory=list)  # riempita dalle fonti con add_finding()
+
+    def add_finding(self, kind: str, title: str, detail: str = "", severity: str = "info", url: str = "",
+                    **data) -> None:
+        if severity not in SEVERITIES:
+            raise ValueError(f"gravita' sconosciuta: {severity}")
+        self.findings.append(Finding(kind, title, detail, severity, url, data))
 
     def check_cancel(self) -> None:
         """Da chiamare tra una richiesta e l'altra: interrompe la fonte se il job e' stato annullato."""
