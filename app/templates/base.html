@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}OSINT Platform{% endblock %}</title>
+  <link rel="manifest" href="/static/manifest.json">
+  <link rel="icon" href="/static/icon.svg">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="stylesheet" href="/static/style.css">
+  <!-- TODO: vendorizzare htmx/alpine in static/ per demo offline -->
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <script defer src="https://unpkg.com/alpinejs@3.14.8/dist/cdn.min.js"></script>
+</head>
+<body>
+<header>
+  <h1><a href="/">OSINT Platform</a></h1>
+  <span>progetto didattico &middot; solo uso autorizzato</span>
+</header>
+<main>{% block content %}{% endblock %}</main>
+<script>
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+</script>
+</body>
+</html>

@@ -2,25 +2,38 @@
 
 Ogni voce diventa una issue GitHub. Le voci marcate **[parallelo]** non si toccano a vicenda e possono andare a persone diverse.
 
+## Modello dati (novita')
+Tutto ruota attorno al **profilo azienda**, gestito interamente in-app:
+
+```
+Company (profilo) 1 --- N Job (esecuzione di una ricerca) 1 --- N Person --- N Email
+```
+Il profilo contiene nome, dominio, sito web, note e **stato di autorizzazione** (con riferimento).
+Senza autorizzazione confermata non si possono lanciare job.
+
 ## Fatto
 - [x] Scheletro FastAPI + UI HTMX/Alpine, installabile come PWA
 - [x] Generazione email (7 formati, normalizzazione) + test
 - [x] Validazione sintassi e MX
 - [x] Fonte `demo` (dati fittizi)
 - [x] Docker Compose, CI, guida contributori
+- [x] **Persistenza SQLite + profili azienda** (crea / modifica / elimina, normalizzazione dominio, autorizzazione), volume Docker per i dati
 
 ## Da fare
 | # | Task | Area / file | Note |
 |---|---|---|---|
+| A | **Job persistenti**: tabella `jobs` (company_id, fonti, stato, timestamp), avvio/annullamento/rilancio dalla UI, storico per profilo | `app/db.py`, `app/jobs.py`, template | **prossimo step**; sostituisce la ricerca sincrona attuale |
+| B | **Esecuzione asincrona + progresso (SSE)** dei job | `app/jobs.py`, `app/main.py` | dipende da A |
+| C | Salvataggio risultati: tabelle `people` ed `emails` collegate al job, tabella modificabile (scarta/conferma) | `app/db.py`, template | dipende da A |
 | 1 | Fonte **dork** su motori di ricerca (LinkedIn indicizzato, Xing) + parser "Nome Cognome - Ruolo - Azienda" | `app/sources/dorks.py` | **[parallelo]** rate limit, cache, opzione API SerpAPI/Bing |
-| 2 | Fonte **sito aziendale** (pagine team/contatti, robots.txt) | `app/sources/website.py` | **[parallelo]** |
+| 2 | Fonte **sito aziendale** (usa il `website` del profilo; team/contatti, robots.txt) | `app/sources/website.py` | **[parallelo]** |
 | 3 | Fonte **GitHub** (membri org, autori commit) | `app/sources/github.py` | **[parallelo]** token in `.env` |
-| 4 | Fonte **email pubbliche + inferenza formato** | `app/sources/public_emails.py`, `app/emailgen.py` | dedurre il pattern dominante |
+| 4 | Fonte **email pubbliche + inferenza formato** | `app/sources/public_emails.py`, `app/emailgen.py` | dedurre il pattern dominante e salvarlo nel profilo |
 | 5 | **Deduplica** tra fonti + punteggio confidenza | `app/dedupe.py` | dipende da almeno 2 fonti |
 | 6 | **Probe SMTP** + rilevamento catch-all | `app/validator.py` | verificare che la porta 25 sia raggiungibile dalla rete |
-| 7 | **Job asincroni** + progresso (SSE) nella UI | `app/main.py`, template | evita timeout con fonti lente |
-| 8 | **Export** CSV/JSON dalla UI | `app/export.py` | |
-| 9 | Persistenza SQLite (storico ricerche) | `app/db.py` | |
+| 8 | **Export** CSV/JSON per profilo/job | `app/export.py` | |
 | 10 | Vendorizzare htmx/alpine per demo offline | `app/static/` | |
-| 11 | Pagina impostazioni (chiavi API) | UI | |
+| 11 | Pagina impostazioni (chiavi API, in-app) | UI | |
 | 12 | Slide e script della demo, scenario con azienda fittizia | `docs/` | |
+
+Le fonti (1-4) ricevono un `Target` costruito dal profilo: `company`, `domain` e, in seguito, `website`.

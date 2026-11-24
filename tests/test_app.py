@@ -5,28 +5,56 @@ from app.main import app
 client = TestClient(app)
 
 
-def test_health():
+def _create(domain="acme.example", authorized=True, **extra):
+    data = {"name": "Acme", "domain": domain, **extra}
+    if authorized:
+        data["authorized"] = "1"
+    return client.post("/companies", data=data)
+
+
+def test_health_and_sw():
     assert client.get("/health").json() == {"status": "ok"}
-
-
-def test_index():
-    r = client.get("/")
-    assert r.status_code == 200 and "OSINT Platform" in r.text
-
-
-def test_service_worker():
     assert client.get("/sw.js").status_code == 200
 
 
-def test_search_requires_authorization():
-    r = client.post("/search", data={"company": "A", "domain": "a.it", "sources": ["demo"]})
-    assert r.status_code == 400
+def test_empty_index():
+    r = client.get("/")
+    assert r.status_code == 200 and "Nessun profilo" in r.text
+
+
+def test_create_and_list():
+    r = _create("https://www.Acme.example/team")
+    assert r.status_code == 200 and r.headers["HX-Redirect"].startswith("/companies/")
+    page = client.get("/")
+    assert "acme.example" in page.text and "Acme" in page.text
+
+
+def test_create_duplicate_and_invalid():
+    _create()
+    assert _create().status_code == 400
+    r = _create("<script>alert(1)</script>")
+    assert r.status_code == 400 and "<script>" not in r.text
+
+
+def test_detail_edit_delete():
+    cid = _create().headers["HX-Redirect"].rsplit("/", 1)[1]
+    assert "Acme" in client.get(f"/companies/{cid}").text
+    r = client.post(f"/companies/{cid}/edit", data={"name": "Acme 2", "domain": "acme.example"})
+    assert r.status_code == 200
+    page = client.get(f"/companies/{cid}").text
+    assert "Acme 2" in page and "non confermata" in page
+    assert client.post(f"/companies/{cid}/delete", follow_redirects=False).status_code == 303
+    assert client.get(f"/companies/{cid}").status_code == 404
+
+
+def test_search_requires_authorized_profile():
+    cid = _create(authorized=False).headers["HX-Redirect"].rsplit("/", 1)[1]
+    assert client.post(f"/companies/{cid}/search", data={"sources": ["demo"]}).status_code == 403
 
 
 def test_search_and_emails():
-    r = client.post(
-        "/search", data={"company": "A", "domain": "a.it", "sources": ["demo"], "authorized": "1"}
-    )
+    cid = _create().headers["HX-Redirect"].rsplit("/", 1)[1]
+    r = client.post(f"/companies/{cid}/search", data={"sources": ["demo"]})
     assert r.status_code == 200 and "Rossi" in r.text
     r = client.post("/emails", data={"domain": "a.it", "names": ["Mario|Rossi"], "formats": ["first.last"]})
     assert "mario.rossi@a.it" in r.text

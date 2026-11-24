@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<section>
+  <h2>Profili azienda</h2>
+  {% if companies %}
+  <table>
+    <tr><th>Azienda</th><th>Dominio</th><th>Autorizzata</th><th></th></tr>
+    {% for c in companies %}
+    <tr>
+      <td><a href="/companies/{{ c.id }}">{{ c.name }}</a></td>
+      <td>{{ c.domain }}</td>
+      <td>{{ "s&igrave;"|safe if c.authorized else "no" }}</td>
+      <td><a href="/companies/{{ c.id }}">Apri</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">Nessun profilo. Creane uno qui sotto per iniziare.</p>
+  {% endif %}
+</section>
+<section>
+  <h2>Nuovo profilo</h2>
+  <form hx-post="/companies" hx-target="#form-msg">
+    {% set c = None %}{% include "_company_form.html" %}
+    <button>Crea profilo</button>
+    <div id="form-msg"></div>
+  </form>
+</section>
+{% endblock %}
