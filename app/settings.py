@@ -29,3 +29,12 @@ def delete_prefix(prefix: str) -> None:
     with connect() as c:
         c.execute("DELETE FROM settings WHERE key LIKE ? ESCAPE '\\'",
                   (prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%",))
+
+
+def items(prefix: str) -> list[tuple[str, str]]:
+    """Coppie (chiave, valore) con il prefisso dato, in ordine di chiave."""
+    pattern = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    with connect() as c:
+        rows = c.execute("SELECT key, value FROM settings WHERE key LIKE ? ESCAPE '\\' ORDER BY key COLLATE NOCASE",
+                         (pattern,)).fetchall()
+    return [(r["key"], r["value"]) for r in rows]

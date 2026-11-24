@@ -25,14 +25,44 @@
 
 <section>
   <h2>Nuovo job di ricerca</h2>
-  <form hx-post="/companies/{{ c.id }}/jobs" hx-target="#job-msg">
+  <form hx-post="/companies/{{ c.id }}/jobs" hx-target="#job-msg"
+        x-data='{ sel: {{ selected|tojson }}, all: {{ sources|rejectattr("missing")|rejectattr("group", "equalto", "test")|map(attribute="name")|list|tojson }} }'>
     <fieldset><legend>Fonti</legend>
-      {% for s in sources %}
-      <label class="inline"><input type="checkbox" name="sources" value="{{ s.name }}" {{ "checked" if s.name == "demo" }}> {{ s.label }}</label>
+      <div class="row presets">
+        <button type="button" class="mini secondary" @click="sel = [...all]">Seleziona tutte</button>
+        <button type="button" class="mini secondary" @click="sel = []">Nessuna</button>
+        {% for p in builtin_presets %}
+        <button type="button" class="mini" @click='sel = {{ p.sources|tojson }}'
+                title="{{ p.sources|join(', ') }}">{{ p.name }}</button>
+        {% endfor %}
+        {% for p in user_presets %}
+        <span class="preset-user">
+          <button type="button" class="mini" @click='sel = {{ p.sources|tojson }}'
+                  title="{{ p.sources|join(', ') }}">&#9733; {{ p.name }}</button>
+          <button type="button" class="mini danger" hx-post="/source-presets/delete" hx-target="#job-msg"
+                  hx-vals='{{ {"preset_name": p.name}|tojson }}' hx-confirm="Eliminare il preset {{ p.name }}?"
+                  aria-label="Elimina il preset {{ p.name }}">&times;</button>
+        </span>
+        {% endfor %}
+      </div>
+      {% for gid, glabel in groups %}
+      {% set group_sources = sources|selectattr("group", "equalto", gid)|list %}
+      {% if group_sources %}
+      <p class="muted group-label">{{ glabel }}</p>
+      {% for s in group_sources %}
+      <label class="inline"><input type="checkbox" name="sources" value="{{ s.name }}" x-model="sel"
+        {{ "disabled" if s.missing }}> {{ s.label }}{% if s.missing %} <span class="muted">({{ s.missing }})</span>{% endif %}</label>
       {% endfor %}
+      {% endif %}
+      {% endfor %}
+      <div class="row presets">
+        <input name="preset_name" placeholder="Nome del preset" maxlength="40" @keydown.enter.prevent aria-label="Nome del nuovo preset">
+        <button type="button" class="mini secondary" hx-post="/source-presets" hx-target="#job-msg"
+                hx-include="closest form" :disabled="!sel.length">Salva selezione come preset</button>
+      </div>
     </fieldset>
     <p class="muted">Motore per i dork: <b>{{ engine_label }}</b> (<a href="/settings">cambia</a>)</p>
-    <button {{ "disabled" if not c.authorized }}>Avvia job</button>
+    <button {{ "disabled" if not c.authorized }} :disabled="{{ "true" if not c.authorized else "!sel.length" }}">Avvia job</button>
     <div id="job-msg"></div>
     {% if not c.authorized %}<p class="err">Conferma l'autorizzazione nel profilo per abilitare i job.</p>{% endif %}
   </form>
