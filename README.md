@@ -34,7 +34,8 @@ Roadmap completata (vedi [docs/ROADMAP.md](docs/ROADMAP.md)):
   GitHub, email pubbliche, Hunter.io, **metadati dei documenti** (autori di PDF e file Office),
   **Wayback Machine** e **Common Crawl** (pagine team archiviate);
 - **informazioni sull'organizzazione** oltre alle persone, con gravita': **DNS e sicurezza della posta**
-  (SPF, DMARC, DKIM, MTA-STS, fornitore della posta, servizi cloud dai record TXT);
+  (SPF, DMARC, DKIM, MTA-STS, fornitore della posta, servizi cloud dai record TXT), **domini simili registrati**
+  (typosquatting) e **sottodomini** dai certificati pubblici;
 - **job** in background con progresso in tempo reale (SSE) e annullamento immediato;
 - **deduplica** tra fonti con punteggio di confidenza e **inferenza del formato** email;
 - **email** salvate con conferma/scarto, verifica sintassi, MX e **probe SMTP** (catch-all incluso, opt-in);

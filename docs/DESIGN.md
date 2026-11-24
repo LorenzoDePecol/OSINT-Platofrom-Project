@@ -230,6 +230,8 @@ Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: 
 | `OSINT_ARCHIVE_SNAPSHOTS` | 3 | snapshot Wayback per pagina (anni diversi) |
 | `OSINT_COMMONCRAWL_CRAWLS` | 2 | crawl di Common Crawl interrogati (i piu' recenti) |
 | `OSINT_ARCHIVE_SUBDOMAINS` | 0 | 1 = cerca anche nei sottodomini (lento sui domini grandi) |
+| `OSINT_TYPOSQUAT_MAX` / `OSINT_TYPOSQUAT_WORKERS` | 400 / 16 | varianti di dominio controllate, interrogazioni DNS in parallelo |
+| `OSINT_SUBDOMAINS_RESOLVE` | 200 | sottodomini dai certificati verificati via DNS |
 | `OSINT_RETENTION_DAYS` / `OSINT_RETENTION_KEEP_JOBS` | 90 / 0 | job terminati conservati per N giorni / solo gli ultimi N per profilo (0 = nessun limite; modificabili da Impostazioni) |
 | `OSINT_AUDIT_DAYS` | 365 | righe del registro delle attivita' conservate |
 
@@ -240,6 +242,8 @@ Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: 
 | Sito aziendale | T1594 | log web: crawling rapido di /team, /contatti, sitemap | niente organigramma nominativo, alias per i contatti |
 | GitHub | T1593.003 (code repositories) | - | email `noreply` nei commit, membership privata |
 | DNS e sicurezza della posta | T1590.002 (DNS), T1596.001 | nessuna: DNS pubblico | DMARC p=reject, SPF -all, DKIM, MTA-STS; togliere i record TXT di verifica non piu' necessari |
+| Domini simili (typosquatting) | T1583.001 (acquisto domini, lato attaccante) | monitoraggio dei nuovi domini registrati | registrare le varianti piu' pericolose, formazione sul controllo del mittente |
+| Sottodomini dai certificati | T1596.003 (certificati digitali) | nessuna: log pubblici | togliere i nomi non usati, certificati jolly per i servizi interni, non esporre test e pannelli admin |
 | Wayback Machine, Common Crawl | T1593.002, T1594 (copie d'archivio) | nessuna: non si contatta l'azienda | chiedere la rimozione delle pagine a Internet Archive, `robots.txt` per i crawl futuri, niente organigramma nominativo |
 | Metadati dei documenti | T1593.002, T1589.003 | log web: download in serie di PDF/Office | ripulire i metadati prima di pubblicare (Office "Controlla documento", `exiftool -all=`, export PDF senza proprieta') |
 | Probe SMTP | T1589.002 | burst di `RCPT TO` con mittente nullo, molti 550, `osint-check-*` | risposte uniformi (accept-all + bounce), rate limit su RCPT, tarpitting |
@@ -408,3 +412,30 @@ retention), la pagina del job le mostra ordinate per gravita' e l'export JSON le
 Prova su domini reali neutri: example.com ha un record jolly `*._domainkey` con chiave revocata (senza
 riconoscerlo, tutti i 23 selettori risultavano "presenti"); github.com usa Microsoft 365 e 13 servizi cloud
 dichiarati nei TXT. Ogni controllo risponde in 1-2 s.
+
+---
+# Aggiornamento v11: domini simili e sottodomini
+
+**`typosquat`** (`sources/typosquat.py`, passiva): genera **in locale** le varianti del dominio registrabile
+(lettera mancante, ripetuta, scambiata, tasto vicino, tasto in piu', omoglifi ASCII come 0/o, rn/m, vv/w,
+trattino, altri TLD, parole aggiunte come `-login`) e le verifica via DNS: prima NS (NXDOMAIN = non registrato,
+una sola interrogazione), poi A e MX solo per le registrate.
+
+| Variante registrata | Gravita' |
+|---|---|
+| stessi MX o NS dell'azienda | info (probabile registrazione difensiva) |
+| MX veri (non nulli, non di parcheggio) | alta: puo' ricevere e inviare email |
+| MX di parcheggio/inoltro del registrar (above.com, registrar-servers.com...) | media: raccoglie email inviate per errore, in vendita |
+| solo sito (A) | media |
+| solo registrato (NS) | bassa |
+
+Prova su python.org (100 varianti in 3 s): `pyth0n.org` (zero al posto della o) ha server di posta attivi.
+La prova reale ha fatto emergere MX non validi (`~.`) e MX nulli (RFC 7505) da non contare come posta, e
+molti domini parcheggiati con inoltro email: prima del filtro le gravita' alte erano 29, dopo 16.
+
+**`subdomains`** (`sources/subdomains.py`, passiva): nomi nei log Certificate Transparency via crt.sh (gratis,
+senza chiave; un nuovo tentativo su errore, timeout 60 s), verificati via DNS (A/AAAA/CNAME). Sono mostrati solo
+i sensibili (VPN, webmail, SSO, admin, phpmyadmin, jenkins, kibana, dev/test/staging, backup, database...) con
+gravita' se rispondono ancora, piu' un riepilogo con l'elenco completo nei dati dell'export. Le email del dominio
+presenti nei certificati diventano persone solo se il nome e' ricavabile (`mario.rossi@`). Prova su python.org:
+73 sottodomini, 53 attivi, 34 s.
