@@ -16,7 +16,18 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import apikeys, companies, emailgen, emails, engines, export, jobs, settings, validator
+from . import (
+    apikeys,
+    companies,
+    emailgen,
+    emails,
+    engines,
+    export,
+    jobs,
+    settings,
+    sourcesets,
+    validator,
+)
 from .sources import REGISTRY
 
 BASE = Path(__file__).parent
@@ -91,11 +102,16 @@ def create_company(
 
 @app.get("/companies/{company_id}", response_class=HTMLResponse)
 def company_detail(request: Request, company_id: int):
+    c = _company_or_404(company_id)
+    history = jobs.list_jobs(company_id)
     return templates.TemplateResponse(
         request, "company.html",
-        {"c": _company_or_404(company_id), "sources": REGISTRY.values(), "patterns": list(emailgen.PATTERNS),
-         "jobs": jobs.list_jobs(company_id), "status_label": jobs.STATUS_LABEL,
-         "engine_label": _engine_label(engines.active_engine_id())},
+        {"c": c, "patterns": list(emailgen.PATTERNS),
+         "jobs": history, "status_label": jobs.STATUS_LABEL,
+         "engine_label": _engine_label(engines.active_engine_id()),
+         "groups": sourcesets.GROUPS, "sources": sourcesets.available(c["domain"]),
+         "builtin_presets": sourcesets.builtin_presets(c["domain"]), "user_presets": sourcesets.user_presets(),
+         "selected": sourcesets.initial_selection(c["domain"], history[0]["sources"] if history else None)},
     )
 
 
@@ -160,7 +176,9 @@ def _sse(event: str, data: str) -> str:
 
 @app.post("/companies/{company_id}/jobs", response_class=HTMLResponse)
 def create_job(company_id: int, background: BackgroundTasks, sources: list[str] = Form(default=[])):
-    _company_or_404(company_id)
+    c = _company_or_404(company_id)
+    if "demo" in sources and not sourcesets.demo_allowed(c["domain"]):
+        return _error("La fonte demo (dati inventati) e' disponibile solo per i domini fittizi (.example, .test)")
     try:
         job_id = jobs.create_job(company_id, sources)
     except PermissionError as e:
@@ -169,6 +187,24 @@ def create_job(company_id: int, background: BackgroundTasks, sources: list[str] 
         return _error(str(e))
     background.add_task(jobs.run_job, job_id)
     return HTMLResponse("", headers={"HX-Redirect": f"/jobs/{job_id}"})
+
+
+# ---- preset delle fonti ----------------------------------------------------------------------
+
+@app.post("/source-presets", response_class=HTMLResponse)
+def save_source_preset(preset_name: str = Form(""), sources: list[str] = Form(default=[])):
+    try:
+        sourcesets.save_preset(preset_name, sources)
+    except sourcesets.PresetError as e:
+        return _error(str(e))
+    return _refresh()
+
+
+@app.post("/source-presets/delete", response_class=HTMLResponse)
+def delete_source_preset(preset_name: str = Form(...)):
+    if not sourcesets.delete_preset(preset_name):
+        raise HTTPException(404, "Preset non trovato")
+    return _refresh()
 
 
 @app.get("/jobs/{job_id}", response_class=HTMLResponse)

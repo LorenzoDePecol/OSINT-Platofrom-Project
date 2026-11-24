@@ -34,6 +34,8 @@ Senza autorizzazione confermata non si possono lanciare job.
 - [x] **11 - Impostazioni**: token GitHub e chiave Hunter.io, cache delle ricerche
 - [x] **12 - Script della demo** (`docs/DEMO.md`) e **slide** (`docs/SLIDES.md`, formato Marp)
 - [x] **Motore SearXNG** self-hosted per i dork senza chiavi (`engines.SearXng`, servizio `searxng` in docker-compose)
+- [x] **Scelta delle fonti**: gruppi passive/attive, seleziona tutte/nessuna, preset predefiniti e salvabili,
+  ultima selezione ricordata per profilo, fonte demo solo sui domini fittizi (`app/sourcesets.py`)
 
 ## Aperto
 | Task | Note |
