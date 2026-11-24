@@ -34,6 +34,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from .. import engines
+from ..emailgen import USERNAME
 from ..engines import USER_AGENT, EngineError
 from ..names import looks_like_name, name_from_local_part, person_key
 from . import http
@@ -242,6 +243,18 @@ def authors_to_people(value: str, company: str, domain: str, url: str) -> list[P
     return out
 
 
+def account_names(value: str, company: str) -> list[str]:
+    """Valori che sembrano account ("mrossi", "rossi.m", "MROSSI") e non sono nomi: utili per la convenzione degli
+    username (analisi a fine job), anche se da soli non identificano una persona."""
+    out = []
+    for part in _SPLIT_AUTHORS.split(_EMAIL.sub(" ", html.unescape(value))):
+        part = part.strip().strip("\"'<>()[]").lower()
+        if (" " not in part and USERNAME.match(part) and part not in GENERIC
+                and not (company_key(company) and company_key(company).replace(" ", "") in part)):
+            out.append(part)
+    return out
+
+
 def boost_repeated(people: list[Person]) -> list[Person]:
     """Lo stesso autore in piu' documenti e' piu' affidabile: +0.1 per documento in piu' (max 0.8)."""
     docs: dict[tuple[str, ...], set[str]] = {}
@@ -358,6 +371,7 @@ class DocumentsSource:
             raise SourceError("Nessun documento trovato: " + "; ".join(errors))
 
         people: list[Person] = []
+        accounts: dict[str, None] = {}
         read = 0
         todo = docs[:max_docs]
         for i, url in enumerate(todo):
@@ -372,8 +386,16 @@ class DocumentsSource:
                 continue
             read += 1
             for value, _field in extract_metadata(data):
-                people += authors_to_people(value, target.company, target.domain, url)
+                found = authors_to_people(value, target.company, target.domain, url)
+                people += found
+                if not found:
+                    accounts.update(dict.fromkeys(account_names(value, target.company)))
         result = boost_repeated(people)
+        if accounts:
+            target.add_finding("username", f"{len(accounts)} account nei metadati dei documenti",
+                               "Valori come \"mrossi\" nei campi autore: rivelano lo schema degli account interni "
+                               "(vedi \"Convenzione degli account\" se riconducibili alle persone trovate).", "low",
+                               usernames=list(accounts))
         n_images = self._images(target, list(dict.fromkeys(images)), delay, max_bytes)
         target.progress(f"{read} documenti letti su {len(docs)} trovati, {len(result)} autori, "
                         f"{n_images} immagini lette")

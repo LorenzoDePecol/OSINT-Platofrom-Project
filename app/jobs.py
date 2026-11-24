@@ -17,7 +17,7 @@ import sqlite3
 import threading
 from dataclasses import replace
 
-from . import companies, dedupe, emailgen
+from . import companies, dedupe, emailgen, roles
 from .db import connect
 from .sources import REGISTRY, Cancelled, Person, Target
 
@@ -202,6 +202,7 @@ def run_job(job_id: int) -> None:
     status = "done" if ok_sources else "failed"
     if ok_sources:
         infer_email_pattern(job_id, company["id"], hint)
+        analyze(job_id)
     _finish(job_id, status, "; ".join(errors), found)
 
 
@@ -217,9 +218,10 @@ def _store_people(job_id: int, raw: list[Person]) -> int:
     with connect() as c:
         c.execute("DELETE FROM job_people WHERE job_id=?", (job_id,))
         c.executemany(
-            "INSERT INTO job_people (job_id, first, last, role, source, url, confidence, email)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            [(job_id, p.first, p.last, p.role, p.source, p.url, p.confidence, p.email) for p in merged])
+            "INSERT INTO job_people (job_id, first, last, role, source, url, confidence, email, department, seniority)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [(job_id, p.first, p.last, p.role, p.source, p.url, p.confidence, p.email, *roles.classify(p.role))
+             for p in merged])
         c.execute("UPDATE jobs SET found=? WHERE id=?", (len(merged), job_id))
     return len(merged)
 
@@ -242,6 +244,31 @@ def job_findings(job_id: int) -> list[sqlite3.Row]:
     with connect() as c:
         return c.execute(f"SELECT * FROM job_findings WHERE job_id=? ORDER BY {SEVERITY_ORDER}, kind, id",
                          (job_id,)).fetchall()
+
+
+def analyze(job_id: int) -> None:
+    """Analisi locale a fine job, sui dati gia' raccolti: esposizione per ruolo e convenzione degli username."""
+    from .sources import Finding
+
+    people = job_people(job_id)
+    found: list[Finding] = []
+    summary = roles.exposure_summary([p["role"] for p in people])
+    if summary:
+        sev, detail, counts = summary
+        n = sum(counts.values())
+        found.append(Finding("roles", f"{n} persone con ruolo pubblico", detail, sev, data={"per_area": counts}))
+    with connect() as c:
+        rows = c.execute("SELECT data FROM job_findings WHERE job_id=? AND kind='username'", (job_id,)).fetchall()
+    usernames = [u for r in rows for u in json.loads(r["data"] or "{}").get("usernames", [])]
+    if usernames:
+        inference = emailgen.infer_username_pattern(usernames, [(p["first"], p["last"]) for p in people])
+        if inference:
+            found.append(Finding(
+                "username", f"Convenzione degli account: {inference.pattern}",
+                f"{inference.support} username su {inference.total} riconducibili a una persona seguono lo schema "
+                f"{emailgen.PATTERNS[inference.pattern]}: e' probabilmente anche il formato degli account interni "
+                "(e spesso delle email).", "low", data={"ranking": dict(inference.ranking)}))
+    _store_findings(job_id, "analisi", found)
 
 
 def infer_email_pattern(job_id: int, company_id: int, hint: str | None = None) -> str:

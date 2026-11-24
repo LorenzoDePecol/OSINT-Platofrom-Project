@@ -123,6 +123,8 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("companies", "email_pattern_source", "TEXT NOT NULL DEFAULT ''"),  # manual / inferred
     ("job_people", "email", "TEXT NOT NULL DEFAULT ''"),  # email pubblica collegata al nome
     ("jobs", "pattern_note", "TEXT NOT NULL DEFAULT ''"),  # formato email dedotto al termine del job
+    ("job_people", "department", "TEXT NOT NULL DEFAULT ''"),  # area aziendale dal ruolo (roles.py)
+    ("job_people", "seniority", "TEXT NOT NULL DEFAULT ''"),   # livello dal ruolo (roles.py)
 )
 _ready: set[str] = set()  # DB gia' inizializzati in questo processo
 

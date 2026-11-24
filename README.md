@@ -38,6 +38,7 @@ Roadmap completata (vedi [docs/ROADMAP.md](docs/ROADMAP.md)):
   (typosquatting), **sottodomini** dai certificati pubblici, **tecnologie e versioni** del sito, sedi e numeri
   aziendali, **metadati EXIF** delle immagini;
 - **job** in background con progresso in tempo reale (SSE) e annullamento immediato;
+- **analisi locali**: area e livello dei ruoli, convenzione degli username, varianti dei nomi e 13 formati email;
 - **deduplica** tra fonti con punteggio di confidenza e **inferenza del formato** email;
 - **email** salvate con conferma/scarto, verifica sintassi, MX e **probe SMTP** (catch-all incluso, opt-in);
 - **conservazione dei dati** (GDPR): soglie di cancellazione automatica, cancellazioni manuali e registro
