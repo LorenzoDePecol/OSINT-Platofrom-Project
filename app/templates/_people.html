@@ -1,8 +1,8 @@
 <h2>Dipendenti trovati ({{ people|length }})</h2>
 <form hx-post="/jobs/{{ job.id }}/emails" hx-target="#emails" x-data>
-  <table>
-    <tr><th><input type="checkbox" checked title="Seleziona tutti"
-                   @change="$root.querySelectorAll('input[name=person_ids]').forEach(i => i.checked = $event.target.checked)"></th>
+  <table class="people">
+    <tr><th><input type="checkbox" checked title="Seleziona tutti quelli visibili"
+                   @change="$root.querySelectorAll('input[name=person_ids]').forEach(i => { if (!i.closest('tr').hidden) i.checked = $event.target.checked })"></th>
         <th>Nome</th><th>Ruolo</th><th>Area</th><th>Fonti</th><th>Confidenza</th><th>Email pubblica</th></tr>
     {% for p in people %}
     <tr><td>{% if not active %}<input type="checkbox" name="person_ids" value="{{ p.id }}" checked>{% endif %}</td>

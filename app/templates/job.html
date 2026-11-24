@@ -4,6 +4,12 @@
 <p><a href="/companies/{{ c.id }}">&larr; {{ c.name }}</a></p>
 <section>
   <h2>Job #{{ job.id }} <span class="muted">{{ c.name }} &middot; {{ c.domain }}</span></h2>
+  <!-- fuori dal contenitore che si aggiorna in tempo reale: il testo cercato resta mentre arrivano nuovi nomi -->
+  <div id="people-search-box" class="people-search" hidden>
+    <input type="search" id="people-search" autocomplete="off" aria-label="Cerca tra le persone trovate"
+           placeholder="Cerca per nome, ruolo, area, fonte o email (pi&ugrave; parole = tutte)">
+    <span id="people-search-count" class="muted" role="status" aria-live="polite"></span>
+  </div>
   <div {% if active %}data-sse="/jobs/{{ job.id }}/events"{% endif %}>
     {% include "_job_body.html" %}
   </div>

@@ -586,3 +586,14 @@ La fonte `subdomains` non dipende piu' da crt.sh soltanto:
 - Test: `tests/test_typosquat_subdomains.py`, con risposte simulate. Cert Spotter senza chiave ha limiti non
   documentati nelle fonti consultate: da provare dal vivo.
 
+## Ricerca tra le persone trovate (aggiornamento v16)
+Barra di ricerca sopra la tabella dei dipendenti della pagina del job (`app/static/app.js`, `templates/job.html`).
+- Filtra mentre si scrive, **anche durante lo scan**: il campo sta fuori dal contenitore che il server sostituisce a
+  ogni evento e il filtro si riapplica a ogni aggiornamento, quindi il testo cercato non si perde.
+- Cerca in nome, ruolo, area, fonti ed email; piu' parole = devono esserci tutte; maiuscole e accenti ignorati
+  ("nicolo" trova "Nicolo'"); `Esc` svuota. Mostra "N di M persone".
+- "Seleziona tutti" agisce solo sulle righe visibili; le caselle gia' spuntate e poi nascoste dal filtro restano
+  selezionate per la generazione delle email (il contatore lo ricorda).
+- Solo lato browser: nessuna richiesta in piu'. Cache dei file statici rinnovata (`osint-static-v4`).
+- Test: `tests/test_people_search.py` (la logica JS gira con Node, se installato, altrimenti viene saltata).
+
