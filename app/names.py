@@ -53,7 +53,7 @@ def split_name(raw: str) -> tuple[str, str] | None:
 def looks_like_name(raw: str) -> tuple[str, str] | None:
     """Versione piu' severa per testo libero: iniziali maiuscole e nessuna parola di servizio."""
     raw = raw.strip()
-    if len(raw) > 60 or any(ch.isdigit() for ch in raw) or "@" in raw:
+    if len(raw) > 60 or any(ch.isdigit() for ch in raw) or "@" in raw or ROLE_WORDS.search(raw):
         return None
     name = split_name(raw)
     if not name:
