@@ -222,6 +222,7 @@ Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: 
 | `GITHUB_TOKEN` / `HUNTER_API_KEY` | - | alternative alle chiavi da Impostazioni |
 | `OSINT_FILEDORKS_MAX_QUERIES` / `_PER_CATEGORY` | tutte o 3 / 8 | query e risultati per categoria della fonte file dork |
 | `OSINT_INTERNETDB_MAX_IPS` / `OSINT_BUCKETS_MAX` / `OSINT_GHSECRETS_MAX_QUERIES` | 15 / 40 / 6 | limiti delle fonti InternetDB, storage cloud, segreti GitHub |
+| `OSINT_SUBDOMAINS_DEPTH` / `_RECURSE_MAX` / `_CT_PAGES` | 2 / 10 / 3 | ricorsione dei sottodomini e pagine Cert Spotter |
 | `HIBP_API_KEY` | - | alternativa alla chiave da Impostazioni |
 | `OSINT_NER` / `OSINT_NER_MODEL` | 1 / `it_core_news_sm` | NER locale facoltativo: `0` lo disattiva; modello spaCy |
 | `OSINT_SEARXNG_URL` / `OSINT_SEARXNG_DELAY` | in Docker `http://searxng:8080` / 3 | istanza SearXNG, pausa tra le query |
@@ -568,4 +569,20 @@ Problema: i punteggi grezzi delle fonti erano numeri scelti a mano (un profilo L
   "anche in corso" vengono annullati e poi eliminati (`retention.delete_job(force=True)`,
   `retention.delete_company(force=True)`). Cosi' un job rimasto bloccato non impedisce piu' di fare ordine.
 - Ogni eliminazione resta nel registro delle attivita' e svuota i dati con `secure_delete`.
+
+## Sottodomini: piu' fonti e ricorsione (aggiornamento v15)
+La fonte `subdomains` non dipende piu' da crt.sh soltanto:
+- **Fonti**: crt.sh e Cert Spotter (log dei certificati, `include_subdomains` a qualsiasi profondita') e
+  HackerTarget (DNS passivo, `hostsearch`; il piano gratuito ha 50 richieste al giorno per IP, quindi solo sul
+  dominio principale). L'errore di una fonte non ferma le altre e compare nel riepilogo ("Fonti non
+  disponibili"); la fonte fallisce solo se non risponde nessuna. Esito per fonte in `by_source` (export JSON).
+- **Ricorsione**: ogni sottodominio **attivo** (prima i sensibili, mai `www.`) e' interrogato come radice
+  (`%.vpn.acme.it`) con crt.sh e Cert Spotter, per far emergere i livelli piu' profondi e superare i tetti di
+  risultati delle fonti. Una radice che non risolve nel DNS non viene interrogata. Si ferma dopo 3 interrogazioni
+  consecutive senza risposta da nessuna fonte, e rispetta l'annullamento del job.
+- **Limiti**: `OSINT_SUBDOMAINS_DEPTH` (livelli, default 2, 0 = spenta), `OSINT_SUBDOMAINS_RECURSE_MAX`
+  (interrogazioni, default 10, con 1 s di pausa), `OSINT_SUBDOMAINS_CT_PAGES` (pagine Cert Spotter, default 3).
+- **Non incluso**: brute force con wordlist (attivo, con rilevamento dei wildcard DNS) e seguire le catene CNAME.
+- Test: `tests/test_typosquat_subdomains.py`, con risposte simulate. Cert Spotter senza chiave ha limiti non
+  documentati nelle fonti consultate: da provare dal vivo.
 
