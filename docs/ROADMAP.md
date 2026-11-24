@@ -15,25 +15,33 @@ Senza autorizzazione confermata non si possono lanciare job.
 - [x] Scheletro FastAPI + UI HTMX/Alpine, installabile come PWA
 - [x] Generazione email (7 formati, normalizzazione) + test
 - [x] Validazione sintassi e MX
-- [x] Fonte `demo` (dati fittizi)
+- [x] Fonte `demo` (dati fittizi, con due email pubbliche per mostrare l'inferenza del formato)
 - [x] Docker Compose, CI, guida contributori
-- [x] **Job persistenti** (task A): creazione dal profilo, stati pending/running/done/failed/cancelled, annullamento, rilancio, storico, persone trovate salvate (`job_people`), polling dalla UI, recupero dei job interrotti da un riavvio
-- [x] **Persistenza SQLite + profili azienda** (crea / modifica / elimina, normalizzazione dominio, autorizzazione), volume Docker per i dati
+- [x] **Job persistenti** (task A): creazione dal profilo, stati, annullamento, rilancio, storico, recupero dopo riavvio
+- [x] **Persistenza SQLite + profili azienda**, volume Docker per i dati
+- [x] **B - Progresso in tempo reale (SSE)**: `GET /jobs/{id}/events`, stato/avanzamento/errore per fonte
+  (`job_sources`), annullamento immediato anche a meta' fonte (ogni fonte gira in un thread)
+- [x] **C - Email salvate**: tabella `emails` collegata a `job_people`, conferma / scarta / ripristina
+- [x] **1 - Fonte dork**: motori via API, profili **Xing**, **cache** delle ricerche (`OSINT_CACHE_HOURS`)
+- [x] **2 - Fonte sito aziendale** (`app/sources/website.py`): robots.txt, sitemap, schema.org, mailto, nome + ruolo
+- [x] **3 - Fonte GitHub** (`app/sources/github.py`): membri pubblici, autori dei commit con email del dominio
+- [x] **4 - Email pubbliche + inferenza formato** (`public_emails.py`, `hunter.py`, `emailgen.infer_pattern`),
+  formato salvato nel profilo (manuale o dedotto)
+- [x] **5 - Deduplica** tra fonti + confidenza noisy-or (`app/dedupe.py`)
+- [x] **6 - Probe SMTP** + catch-all (`validator.smtp_probe`), opt-in, simulato sui domini riservati
+- [x] **8 - Export** CSV/JSON per job e profilo (`app/export.py`), protezione da CSV injection
+- [x] **10 - htmx/alpine vendorizzati** (`app/static/vendor/`), service worker con cache dei soli statici
+- [x] **11 - Impostazioni**: token GitHub e chiave Hunter.io, cache delle ricerche
+- [x] **12 - Script della demo** (`docs/DEMO.md`) e **slide** (`docs/SLIDES.md`, formato Marp)
 
-## Da fare
-| # | Task | Area / file | Note |
-|---|---|---|---|
-| B | **Progresso in tempo reale (SSE)** al posto del polling; progresso per fonte; annullamento anche durante una singola fonte | `app/jobs.py`, `app/main.py` | i job girano gia' in un thread, ma l'annullamento agisce solo tra una fonte e l'altra |
-| C | Email salvate (tabella `emails` collegata a `job_people`), tabella modificabile (scarta/conferma) | `app/db.py`, template | le persone dei job sono gia' salvate (`job_people`); mancano email e conferma/scarto |
-| 1 | Fonte **dork**: parser titoli e deduplica fatti (`app/sources/dorks.py`, motore DuckDuckGo HTML). DuckDuckGo blocca le richieste scriptate (HTTP 202): fatti i motori via **API** (SerpAPI, Brave, Google CSE) configurabili da UI. **Aperto**: provare con un account reale, aggiungere Xing e cache | `app/sources/dorks.py` | parser e motori testati solo con risposte simulate, mai con un account reale |
-| 2 | Fonte **sito aziendale** (usa il `website` del profilo; team/contatti, robots.txt) | `app/sources/website.py` | **[parallelo]** |
-| 3 | Fonte **GitHub** (membri org, autori commit) | `app/sources/github.py` | **[parallelo]** token in `.env` |
-| 4 | Fonte **email pubbliche + inferenza formato** | `app/sources/public_emails.py`, `app/emailgen.py` | dedurre il pattern dominante e salvarlo nel profilo |
-| 5 | **Deduplica** tra fonti + punteggio confidenza | `app/dedupe.py` | dipende da almeno 2 fonti |
-| 6 | **Probe SMTP** + rilevamento catch-all | `app/validator.py` | verificare che la porta 25 sia raggiungibile dalla rete |
-| 8 | **Export** CSV/JSON per profilo/job | `app/export.py` | |
-| 10 | Vendorizzare htmx/alpine per demo offline | `app/static/` | |
-| 11 | Estendere la pagina Impostazioni (gia' fatta per i motori di ricerca) a token GitHub e Hunter | `app/templates/settings.html` | |
-| 12 | Slide e script della demo, scenario con azienda fittizia | `docs/` | |
+## Aperto
+| Task | Note |
+|---|---|
+| Provare i motori API, GitHub e Hunter con account reali | parser e client testati solo con risposte simulate |
+| Verificare la porta 25 dalla rete dell'ITS | se bloccata, la demo del probe resta sul dominio fittizio |
+| Metadati dei documenti pubblici (autore dei PDF) | nuova fonte, `app/sources/` |
+| Autenticazione / cifratura delle chiavi | solo se l'app dovesse diventare multiutente |
+| Compilare la tabella "Team" nel README | |
 
-Le fonti (1-4) ricevono un `Target` costruito dal profilo: `company`, `domain` e, in seguito, `website`.
+Le fonti ricevono un `Target` costruito dal profilo: `company`, `domain`, `website`, `github_org`, piu'
+`check_cancel()` e `progress()` forniti dal job.
