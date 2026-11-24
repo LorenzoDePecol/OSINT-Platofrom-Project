@@ -72,7 +72,8 @@ console.log(JSON.stringify(out));
 def test_filter_logic_in_node(tmp_path):
     script = tmp_path / "harness.js"
     script.write_text(HARNESS, encoding="utf-8")
-    res = subprocess.run([NODE, str(script), str(APP_JS)], capture_output=True, text=True, timeout=30)
+    res = subprocess.run([NODE, str(script), str(APP_JS)], check=False, capture_output=True, text=True,
+                         timeout=30)
     assert res.returncode == 0, res.stderr
     out = json.loads(res.stdout)
     assert out["empty"] == {"hidden": [False, False, False], "count": "2 persone", "box": False}
