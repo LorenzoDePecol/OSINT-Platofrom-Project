@@ -347,16 +347,17 @@ def generate_emails(
     person_ids: list[int] = Form(default=[]),
     formats: list[str] = Form(default=[]),
     check_mx: str = Form(None),
+    variants: str = Form(None),
 ):
     job = _job_or_404(job_id)
     if job["status"] in jobs.ACTIVE:
         return _error("Attendi la fine del job")
     try:
-        n = emails.generate_for_job(job_id, person_ids, formats, bool(check_mx))
+        n = emails.generate_for_job(job_id, person_ids, formats, bool(check_mx), bool(variants))
     except emails.EmailError as e:
         return _error(str(e))
     audit.log("emails_generated", companies.get_company(job["company_id"]),
-              f"job {job_id}: {n} email, formati {', '.join(formats) or '-'}")
+              f"job {job_id}: {n} email, formati {', '.join(formats) or '-'}" + (", con varianti" if variants else ""))
     return _emails_fragment(request, job, f"{n} nuove email candidate.")
 
 

@@ -3,11 +3,13 @@
   <table>
     <tr><th><input type="checkbox" checked title="Seleziona tutti"
                    @change="$root.querySelectorAll('input[name=person_ids]').forEach(i => i.checked = $event.target.checked)"></th>
-        <th>Nome</th><th>Ruolo</th><th>Fonti</th><th>Confidenza</th><th>Email pubblica</th></tr>
+        <th>Nome</th><th>Ruolo</th><th>Area</th><th>Fonti</th><th>Confidenza</th><th>Email pubblica</th></tr>
     {% for p in people %}
     <tr><td>{% if not active %}<input type="checkbox" name="person_ids" value="{{ p.id }}" checked>{% endif %}</td>
         <td>{% if p.url %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.first }} {{ p.last }}</a>{% else %}{{ p.first }} {{ p.last }}{% endif %}</td>
-        <td>{{ p.role }}</td><td>{{ p.source.replace(',', ', ') }}</td>
+        <td>{{ p.role }}</td>
+        <td>{% if p.department %}{{ p.department }}<br><span class="muted">{{ p.seniority }}</span>{% endif %}</td>
+        <td>{{ p.source.replace(',', ', ') }}</td>
         <td>{{ (p.confidence * 100)|round|int }}%</td>
         <td>{% if p.email %}<code>{{ p.email }}</code>{% endif %}</td></tr>
     {% endfor %}
@@ -20,6 +22,8 @@
     <label class="inline"><input type="checkbox" name="formats" value="{{ f }}" {{ 'checked' if f in default_formats }}> {{ f }}</label>
     {% endfor %}
   </fieldset>
+  <label class="inline"><input type="checkbox" name="variants" value="1"> Anche varianti del nome
+    <span class="muted">(nome composto, cognome doppio o senza particella, diminutivi)</span></label>
   <label class="inline"><input type="checkbox" name="check_mx" value="1" checked> Verifica MX del dominio</label>
   <button>Genera e salva email</button>
   {% endif %}

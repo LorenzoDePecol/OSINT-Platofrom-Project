@@ -461,3 +461,24 @@ funzioni pure su HTML e intestazioni).
   (anche XPAuthor di Windows), software. Gli autori delle foto sono **informazioni, non persone** (spesso fotografi
   esterni o agenzie). Delle coordinate GPS si registra **solo la presenza**, mai i valori: potrebbero indicare dove
   vive un dipendente. Pillow apre l'immagine in modo pigro, senza decodificare i pixel.
+
+---
+# Aggiornamento v13: ruoli, varianti dei nomi, formati email, convenzione degli username
+
+Analisi **locali** sui dati gia' raccolti (nessuna richiesta in piu'):
+
+- **Ruoli** (`app/roles.py`): area (Direzione, IT e sicurezza, Finanza e amministrazione, Risorse umane, Legale,
+  Commerciale, Operations, Altro) e livello (Vertice, Direttore, Responsabile, Staff) da parole chiave italiane e
+  inglesi; salvati per persona (`job_people.department`, `seniority`) e mostrati nella tabella. A fine job un
+  riepilogo per area: gravita' media se direzione o finanza hanno ruoli pubblici (bersagli tipici di BEC e
+  "truffa del CEO"), con le contromisure.
+- **Formati email**: oltre ai 7 iniziali `f.last`, `first.l`, `lastf`, `firstlast`, `lastfirst`, `first-last`, in
+  coda all'elenco cosi' la deduzione a parita' di conferme non cambia.
+- **Varianti del nome** (casella "Anche varianti del nome" nella generazione delle email): le fonti dividono
+  "Maria Luisa Rossi" in nome "Maria" e cognome "Luisa Rossi", quindi si provano anche nome composto, solo
+  l'ultimo o solo il primo cognome, cognome senza particella (`De Pecol` -> `pecol`) e pochi diminutivi comuni.
+  Ogni email salva come formato anche il motivo della variante.
+- **Convenzione degli username**: la fonte documenti raccoglie i valori dei campi autore che sembrano account
+  (`mrossi`, `rossi.m`) invece di scartarli; a fine job vengono confrontati con le persone trovate: un account
+  conta solo se corrisponde a una sola persona, vince lo schema con piu' conferme (es. `flast`), mostrato come
+  "Convenzione degli account".

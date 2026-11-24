@@ -6,7 +6,8 @@ from app.sources.public_emails import PublicEmailsSource, emails_in, is_generic,
 
 
 def test_matching_and_inference():
-    assert matching_patterns("Mario", "Rossi", "m.rossi@acme.example") == []
+    assert matching_patterns("Mario", "Rossi", "m.rossi@acme.example") == ["f.last"]  # formato aggiunto dopo
+    assert matching_patterns("Mario", "Rossi", "rossi.m@acme.example") == []
     assert matching_patterns("Mario", "Rossi", "mrossi@acme.example") == ["flast"]
     assert matching_patterns("Luca", "D'Angelo", "luca.dangelo@acme.example") == ["first.last"]
     r = infer_pattern([("Mario", "Rossi", "mrossi@a.it"), ("Giulia", "Bianchi", "gbianchi@a.it"),

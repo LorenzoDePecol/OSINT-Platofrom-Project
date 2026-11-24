@@ -33,6 +33,7 @@ Senza autorizzazione confermata non si possono lanciare job.
 - [x] **10 - htmx/alpine vendorizzati** (`app/static/vendor/`), service worker con cache dei soli statici
 - [x] **11 - Impostazioni**: token GitHub e chiave Hunter.io, cache delle ricerche
 - [x] **12 - Script della demo** (`docs/DEMO.md`) e **slide** (`docs/SLIDES.md`, formato Marp)
+- [x] **Ruoli, varianti dei nomi, formati email, convenzione degli username** (`app/roles.py`, `emailgen.py`)
 - [x] **Tecnologie, sedi, numeri aziendali** (`app/sitefacts.py`) ed **EXIF delle immagini** (fonte documenti)
 - [x] **Domini simili** (`sources/typosquat.py`) e **sottodomini dai certificati** (`sources/subdomains.py`)
 - [x] **Informazioni sull'organizzazione** (`Finding`, `job_findings`) e **fonte DNS/posta** (`sources/dns_mail.py`)

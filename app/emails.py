@@ -21,7 +21,8 @@ class EmailError(ValueError):
     """Richiesta non valida."""
 
 
-def generate_for_job(job_id: int, person_ids: list[int], formats: list[str], check_mx: bool) -> int:
+def generate_for_job(job_id: int, person_ids: list[int], formats: list[str], check_mx: bool,
+                     variants: bool = False) -> int:
     """Genera e salva le email delle persone scelte; ritorna quante sono nuove.
 
     Le email pubbliche gia' collegate a una persona (fonti GitHub, sito, Hunter...) vengono aggiunte con
@@ -45,7 +46,8 @@ def generate_for_job(job_id: int, person_ids: list[int], formats: list[str], che
     for p in people:
         if p["email"]:
             rows.append((p["id"], p["email"].lower(), "public", int(validator.valid_syntax(p["email"]))))
-        for fmt, addr in emailgen.generate(p["first"], p["last"], domain, formats).items():
+        gen = emailgen.generate_with_variants if variants else emailgen.generate
+        for fmt, addr in gen(p["first"], p["last"], domain, formats).items():
             rows.append((p["id"], addr, fmt, int(validator.valid_syntax(addr))))
     mx = int(validator.has_mx(domain)) if check_mx else None
     with connect() as c:
