@@ -111,3 +111,18 @@ app/
 tests/
 Dockerfile  docker-compose.yml  requirements.txt
 ```
+
+---
+# Aggiornamento v3: profili azienda e job in-app
+
+Il flusso non e' piu' un form "usa e getta": l'utente crea **profili azienda** (nome, dominio, sito, note,
+autorizzazione) e da ogni profilo lancia **job** di ricerca, con storico e risultati persistiti.
+
+- Storage: SQLite (`app/db.py`, file in `OSINT_DB`, default `data/osint.db`; in Docker volume `osint-data`).
+  Schema creato all'avvio con `CREATE TABLE IF NOT EXISTS`; per cambi di schema futuri aggiungere
+  `ALTER TABLE` idempotenti in `db.py` e documentarli nella PR.
+- Dominio: `app/companies.py` normalizza l'input (`https://www.Acme.example/x` -> `acme.example`),
+  valida e garantisce un profilo per dominio.
+- Autorizzazione: campo del profilo; l'endpoint di ricerca risponde 403 se non confermata.
+- Rotte: `/` (elenco), `POST /companies`, `/companies/{id}` (dettaglio), `/companies/{id}/edit|delete|search`.
+- Prossimo: job persistenti (A), esecuzione asincrona con progresso (B), risultati salvati (C): vedi `docs/ROADMAP.md`.

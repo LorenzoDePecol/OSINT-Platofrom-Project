@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ c.name }} - OSINT Platform{% endblock %}
+{% block content %}
+<p><a href="/">&larr; Tutti i profili</a></p>
+<section>
+  <h2>{{ c.name }} <span class="muted">{{ c.domain }}</span></h2>
+  <p class="muted">Sito: <a href="{{ c.website }}" target="_blank" rel="noopener noreferrer">{{ c.website }}</a>
+    &middot; Autorizzazione:
+    {% if c.authorized %}<span class="ok">confermata</span>{% if c.auth_note %} ({{ c.auth_note }}){% endif %}
+    {% else %}<span class="err">non confermata</span>{% endif %}</p>
+  {% if c.notes %}<p>{{ c.notes }}</p>{% endif %}
+  <details>
+    <summary>Modifica profilo</summary>
+    <form hx-post="/companies/{{ c.id }}/edit" hx-target="#edit-msg">
+      {% include "_company_form.html" %}
+      <button>Salva</button>
+      <div id="edit-msg"></div>
+    </form>
+    <form method="post" action="/companies/{{ c.id }}/delete"
+          onsubmit="return confirm('Eliminare il profilo {{ c.name|e }}?')">
+      <button class="danger">Elimina profilo</button>
+    </form>
+  </details>
+</section>
+
+<section>
+  <h2>Ricerca dipendenti</h2>
+  <form hx-post="/companies/{{ c.id }}/search" hx-target="#people" hx-indicator="#spin">
+    <fieldset><legend>Fonti</legend>
+      {% for s in sources %}
+      <label class="inline"><input type="checkbox" name="sources" value="{{ s.name }}" checked> {{ s.label }}</label>
+      {% endfor %}
+    </fieldset>
+    <button {{ "disabled" if not c.authorized }}>Cerca dipendenti</button>
+    <span id="spin" class="htmx-indicator">in corso&hellip;</span>
+    {% if not c.authorized %}<p class="err">Conferma l'autorizzazione nel profilo per abilitare la ricerca.</p>{% endif %}
+  </form>
+</section>
+<section id="people"></section>
+<section id="emails"></section>
+{% endblock %}

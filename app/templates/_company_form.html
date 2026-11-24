@@ -1,0 +1,16 @@
+{# campi condivisi tra creazione e modifica; `c` puo' essere None #}
+<label>Nome azienda
+  <input name="name" required placeholder="Acme S.r.l." value="{{ c.name if c else '' }}"></label>
+<label>Dominio email
+  <input name="domain" required placeholder="acme.example" value="{{ c.domain if c else '' }}"></label>
+<label>Sito web <span class="muted">(opzionale, default https://dominio)</span>
+  <input name="website" placeholder="https://www.acme.example" value="{{ c.website if c else '' }}"></label>
+<label>Note
+  <textarea name="notes" rows="2">{{ c.notes if c else '' }}</textarea></label>
+<fieldset x-data="{ ok: {{ 'true' if c and c.authorized else 'false' }} }">
+  <legend>Autorizzazione</legend>
+  <label class="inline"><input type="checkbox" name="authorized" value="1" x-model="ok">
+    Ho autorizzazione per questa azienda (o il target &egrave; proprio/fittizio)</label>
+  <label x-show="ok">Riferimento <span class="muted">(es. contratto, email del referente, "azienda fittizia")</span>
+    <input name="auth_note" value="{{ c.auth_note if c else '' }}"></label>
+</fieldset>

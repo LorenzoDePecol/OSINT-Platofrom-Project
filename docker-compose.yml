@@ -3,6 +3,13 @@ services:
     build: .
     ports:
       - "8000:8000"
+    environment:
+      OSINT_DB: /data/osint.db
+    volumes:
+      - osint-data:/data
     env_file:
       - path: .env
         required: false
+
+volumes:
+  osint-data:
