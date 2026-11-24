@@ -80,6 +80,18 @@ CREATE TABLE IF NOT EXISTS emails (
 );
 CREATE INDEX IF NOT EXISTS idx_emails_person ON emails(person_id);
 
+-- registro delle attivita' (GDPR, accountability): chi ha fatto cosa e su quale profilo.
+-- Mai dati personali delle persone trovate: solo azioni, profili, fonti e conteggi.
+CREATE TABLE IF NOT EXISTS audit_log (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    at         TEXT NOT NULL DEFAULT (datetime('now')),
+    action     TEXT NOT NULL,
+    company_id INTEGER,                            -- senza vincolo: la riga resta anche se il profilo e' eliminato
+    company    TEXT NOT NULL DEFAULT '',           -- dominio del profilo al momento dell'azione
+    detail     TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at);
+
 -- cache delle ricerche sui motori (risparmia la quota dei piani API)
 CREATE TABLE IF NOT EXISTS search_cache (
     engine     TEXT NOT NULL,
@@ -119,6 +131,8 @@ def connect() -> Iterator[sqlite3.Connection]:
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    # i dati cancellati (persone, email) vengono sovrascritti nel file, non solo segnati come liberi
+    conn.execute("PRAGMA secure_delete = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA busy_timeout = 5000")  # job in background e richieste web scrivono insieme
     key = str(path.resolve())

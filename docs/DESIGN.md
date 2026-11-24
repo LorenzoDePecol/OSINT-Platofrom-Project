@@ -229,6 +229,8 @@ Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: 
 | `OSINT_ARCHIVE_SNAPSHOTS` | 3 | snapshot Wayback per pagina (anni diversi) |
 | `OSINT_COMMONCRAWL_CRAWLS` | 2 | crawl di Common Crawl interrogati (i piu' recenti) |
 | `OSINT_ARCHIVE_SUBDOMAINS` | 0 | 1 = cerca anche nei sottodomini (lento sui domini grandi) |
+| `OSINT_RETENTION_DAYS` / `OSINT_RETENTION_KEEP_JOBS` | 90 / 0 | job terminati conservati per N giorni / solo gli ultimi N per profilo (0 = nessun limite; modificabili da Impostazioni) |
+| `OSINT_AUDIT_DAYS` | 365 | righe del registro delle attivita' conservate |
 
 ## Mappatura ATT&CK e lato difensivo (per la presentazione)
 | Passo | Tecnica | Rilevazione | Mitigazione |
@@ -340,3 +342,31 @@ archivi pubblici, mai il sito dell'azienda. Le pagine trovate passano dallo stes
   ferma subito. Record WARC oltre 5 MB ignorati.
 - **Tempi** (prova su un dominio grande, 3 pagine): Wayback circa 60 s (indice + anni + 3 snapshot per pagina con
   pausa 1.5 s), Common Crawl circa 70 s (gli indici sono lenti). Girano nel job in background.
+
+---
+# Aggiornamento v9: conservazione dei dati e registro delle attivita' (GDPR)
+
+Lo strumento raccoglie dati personali (nomi, ruoli, email): vanno tenuti **solo per la durata dell'incarico**
+(art. 5.1.e, limitazione della conservazione) e bisogna poter dimostrare cosa e' stato fatto (art. 5.2,
+accountability).
+
+**Soglie di cancellazione** (`app/retention.py`, sezione "Conservazione dei dati" in Impostazioni; 0 = nessun limite):
+
+| Soglia | Default | Cosa cancella |
+|---|---|---|
+| `retention.job_days` | 90 giorni | job terminati, con persone, email e stato delle fonti (cascata) |
+| `retention.keep_jobs` | 0 | per ogni profilo tiene solo gli ultimi N job |
+| `retention.audit_days` | 365 giorni | righe del registro |
+| cache delle ricerche | `OSINT_CACHE_HOURS` | risposte scadute dei motori (contengono nomi e snippet); con la cache disattivata, tutte |
+
+- Quando: all'avvio, ogni ora (task in background nel `lifespan`) e alla fine di ogni job. I job in corso non
+  vengono mai toccati. Pulsante "Applica ora" con anteprima di cosa verrebbe cancellato.
+- Cancellazione effettiva: `PRAGMA secure_delete = ON` sovrascrive i dati cancellati nel file SQLite e
+  `wal_checkpoint(TRUNCATE)` svuota il WAL, cosi' le pagine con i dati non restano nel file `-wal`.
+- Cancellazioni manuali: singolo job, "dati raccolti" di un profilo (il profilo resta), profilo intero.
+
+**Registro delle attivita'** (`app/audit.py`, tabella `audit_log`, pagina `/audit`, filtro per profilo):
+profilo creato o con autorizzazione modificata, job avviato (fonti e riferimento all'autorizzazione), job
+terminato, email generate, verifica SMTP, esportazioni (portano i dati fuori dallo strumento), cancellazioni,
+pulizie, soglie modificate. **Mai dati delle persone trovate**: solo azioni, dominio del profilo, fonti e conteggi,
+cosi' il registro puo' durare piu' dei dati (e resta anche quando il profilo viene eliminato).
