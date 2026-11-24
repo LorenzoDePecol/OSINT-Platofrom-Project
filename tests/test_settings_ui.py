@@ -107,3 +107,9 @@ def test_migrations_are_idempotent(tmp_path, monkeypatch):
         with db.connect() as c:
             cols = {r["name"] for r in c.execute("PRAGMA table_info(companies)")}
     assert {"github_org", "email_pattern", "email_pattern_source"} <= cols
+
+
+def test_cache_section_and_clear():
+    assert "Cache delle ricerche" in client.get("/settings").text
+    r = client.post("/settings/cache/clear")
+    assert r.status_code == 200 and "Cache svuotata (0" in r.text

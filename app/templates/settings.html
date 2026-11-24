@@ -49,6 +49,14 @@
 {% endfor %}
 
 <section>
+  <h2>Cache delle ricerche</h2>
+  <p class="muted">Le risposte dei motori restano salvate per {{ cache_hours|round(1) }} ore (<code>OSINT_CACHE_HOURS</code>):
+    rilanciare un job non consuma quota. Ricerche in cache: <b>{{ cache_size }}</b>.</p>
+  <button class="secondary" hx-post="/settings/cache/clear" hx-target="#msg-cache">Svuota cache</button>
+  <div id="msg-cache"></div>
+</section>
+
+<section>
   <h2>Chiavi delle fonti</h2>
   <p class="muted">Usate dalle fonti GitHub e Hunter.io. Se non impostate qui, vengono lette dal file <code>.env</code>.</p>
   {% for item in keys %}

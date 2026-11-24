@@ -9,8 +9,9 @@ con messaggi neutri.
 """
 from __future__ import annotations
 
+import json
 import os
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from urllib.parse import parse_qs, urlparse
 
 import requests
@@ -228,3 +229,63 @@ def active_engine_id() -> str:
 
 def active_engine():
     return build(active_engine_id())
+
+
+# ---- cache delle ricerche -------------------------------------------------------------------
+
+def cache_hours() -> float:
+    """Validita' della cache in ore (OSINT_CACHE_HOURS, default 24; 0 = disattivata)."""
+    return float(os.environ.get("OSINT_CACHE_HOURS", "24"))
+
+
+class Cached:
+    """Avvolge un motore: la stessa query entro `cache_hours()` non consuma la quota del piano.
+
+    `from_cache` indica se l'ultima ricerca e' stata servita dalla cache (la fonte salta la pausa).
+    """
+
+    def __init__(self, engine):
+        self.engine = engine
+        self.id = getattr(engine, "id", type(engine).__name__)
+        self.label = getattr(engine, "label", self.id)
+        self.from_cache = False
+
+    @property
+    def delay(self) -> float:
+        return self.engine.delay
+
+    def search(self, query: str) -> list[Hit]:
+        from .db import connect
+
+        hours = cache_hours()
+        if hours > 0:
+            with connect() as c:
+                row = c.execute(
+                    "SELECT payload FROM search_cache WHERE engine=? AND query=?"
+                    " AND created_at >= datetime('now', ?)", (self.id, query, f"-{hours} hours")).fetchone()
+            if row:
+                self.from_cache = True
+                return [Hit(**h) for h in json.loads(row["payload"])]
+        self.from_cache = False
+        hits = self.engine.search(query)
+        if hours > 0:
+            with connect() as c:
+                c.execute("INSERT INTO search_cache (engine, query, payload) VALUES (?, ?, ?)"
+                          " ON CONFLICT(engine, query) DO UPDATE SET payload=excluded.payload,"
+                          " created_at=datetime('now')",
+                          (self.id, query, json.dumps([asdict(h) for h in hits])))
+        return hits
+
+
+def cache_size() -> int:
+    from .db import connect
+
+    with connect() as c:
+        return c.execute("SELECT COUNT(*) FROM search_cache").fetchone()[0]
+
+
+def clear_cache() -> int:
+    from .db import connect
+
+    with connect() as c:
+        return c.execute("DELETE FROM search_cache").rowcount

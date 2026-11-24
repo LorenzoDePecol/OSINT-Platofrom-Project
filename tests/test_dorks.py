@@ -104,3 +104,25 @@ def test_search_uses_active_engine(monkeypatch):
 
 def test_registered():
     assert "dorks" in REGISTRY
+
+
+def test_xing_profiles():
+    p = parse_result("Hans Müller - Software Engineer - Acme GmbH | XING", "",
+                     "https://www.xing.com/profile/Hans_Mueller", "Acme GmbH")
+    assert p and (p.first, p.last, p.role) == ("Hans", "Müller", "Software Engineer")
+    assert 'site:xing.com/profile "Acme"' in build_queries("Acme", 3)
+
+
+def test_cache_saves_quota_and_skips_pause(monkeypatch):
+    monkeypatch.setenv("OSINT_DORK_MAX_QUERIES", "2")
+    eng, pauses = FakeEngine(), []
+    first = DorkSource(engine=eng, sleep=pauses.append).search(Target("Acme", "acme.example"))
+    again = DorkSource(engine=eng, sleep=pauses.append).search(Target("Acme", "acme.example"))
+    assert len(eng.queries) == 2 and len(pauses) == 1       # seconda esecuzione tutta dalla cache
+    assert sorted(p.last for p in again) == sorted(p.last for p in first)
+
+    from app import engines
+    assert engines.cache_size() == 2 and engines.clear_cache() == 2
+    monkeypatch.setenv("OSINT_CACHE_HOURS", "0")             # cache disattivata
+    DorkSource(engine=eng, sleep=pauses.append).search(Target("Acme", "acme.example"))
+    assert len(eng.queries) == 4 and engines.cache_size() == 0

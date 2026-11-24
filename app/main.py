@@ -229,7 +229,13 @@ def settings_page(request: Request):
     keys = [{"k": k, "origin": apikeys.origin(k.id)} for k in apikeys.KEYS]
     return templates.TemplateResponse(request, "settings.html", {
         "cards": cards, "active": engines.active_engine_id(), "ddg_label": engines.Ddg.label,
-        "keys": keys})
+        "keys": keys, "cache_size": engines.cache_size(), "cache_hours": engines.cache_hours()})
+
+
+@app.post("/settings/cache/clear", response_class=HTMLResponse)
+def clear_search_cache():
+    n = engines.clear_cache()
+    return HTMLResponse(f"<p class='ok'>Cache svuotata ({n} ricerche).</p>")
 
 
 def _apikey_or_404(key_id: str) -> apikeys.ApiKey:
