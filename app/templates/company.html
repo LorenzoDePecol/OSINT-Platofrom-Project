@@ -50,6 +50,9 @@
     </tr>
     {% endfor %}
   </table>
+  <p>Esporta tutti i job del profilo: <a href="/companies/{{ c.id }}/export.csv">CSV</a> &middot;
+    <a href="/companies/{{ c.id }}/export.json">JSON</a>
+    <span class="muted">(contiene dati personali: conservalo solo per la durata dell'incarico)</span></p>
   {% else %}<p class="muted">Nessun job eseguito.</p>{% endif %}
 </section>
 {% endblock %}

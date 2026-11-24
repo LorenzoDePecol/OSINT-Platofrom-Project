@@ -6,11 +6,17 @@ from html import escape
 from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import apikeys, companies, emailgen, emails, engines, jobs, settings, validator
+from . import apikeys, companies, emailgen, emails, engines, export, jobs, settings, validator
 from .sources import REGISTRY
 
 BASE = Path(__file__).parent
@@ -289,6 +295,33 @@ def verify_emails(request: Request, job_id: int, background: BackgroundTasks):
         return _error(str(e))
     background.add_task(emails.run_smtp_check, job_id, ids)
     return _emails_fragment(request, job, f"Verifica SMTP avviata su {len(ids)} indirizzi.")
+
+
+# ---- export (task 8) ---------------------------------------------------------------------------
+
+def _export(company, people, fmt: str, name: str, scope: str) -> Response:
+    if fmt == "json":
+        body, media = export.to_json(company, people, scope), "application/json"
+    elif fmt == "csv":
+        body, media = "\ufeff" + export.to_csv(company, people), "text/csv; charset=utf-8"  # BOM per Excel
+    else:
+        raise HTTPException(404, "Formato non supportato")
+    return Response(body, media_type=media,
+                    headers={"Content-Disposition": f'attachment; filename="{name}.{fmt}"'})
+
+
+@app.get("/jobs/{job_id}/export.{fmt}")
+def export_job(job_id: int, fmt: str, all: bool = False):  # ?all=1 include le email scartate
+    c = companies.get_company(_job_or_404(job_id)["company_id"])
+    people = export.job_data(job_id, include_discarded=all)
+    return _export(dict(c), people, fmt, f"osint-{c['domain']}-job{job_id}", f"job {job_id}")
+
+
+@app.get("/companies/{company_id}/export.{fmt}")
+def export_company(company_id: int, fmt: str, all: bool = False):
+    c = _company_or_404(company_id)
+    people = export.company_data(company_id, include_discarded=all)
+    return _export(dict(c), people, fmt, f"osint-{c['domain']}", "profilo completo")
 
 
 # ---- impostazioni: motori di ricerca API --------------------------------------------------------

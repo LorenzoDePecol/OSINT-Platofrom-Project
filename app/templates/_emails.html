@@ -43,6 +43,9 @@
             hx-confirm="Avviare il probe SMTP verso i server di posta di {{ c.domain }}? Usalo solo con autorizzazione."
             {{ "disabled" if checking }}>{{ "Verifica in corso..." if checking else "Verifica SMTP" }}</button>
   </div>
+  <p>Esporta questo job:
+    <a href="/jobs/{{ job.id }}/export.csv">CSV</a> &middot; <a href="/jobs/{{ job.id }}/export.json">JSON</a>
+    <span class="muted">(le email scartate sono escluse)</span></p>
 {% else %}
   <p class="muted">Seleziona le persone e i formati qui sopra, poi "Genera e salva email".</p>
 {% endif %}
