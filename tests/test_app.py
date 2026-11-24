@@ -75,3 +75,11 @@ def test_job_flow_in_app():
 def test_emails():
     r = client.post("/emails", data={"domain": "a.it", "names": ["Mario|Rossi"], "formats": ["first.last"]})
     assert "mario.rossi@a.it" in r.text
+
+
+def test_ui_works_offline():
+    """htmx e alpine sono serviti in locale: nessuna CDN nelle pagine."""
+    page = client.get("/").text
+    assert "unpkg.com" not in page and "/static/vendor/htmx-2.0.4.min.js" in page
+    for f in ("htmx-2.0.4.min.js", "alpinejs-3.14.8.min.js"):
+        assert client.get(f"/static/vendor/{f}").status_code == 200
