@@ -5,11 +5,35 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       OSINT_DB: /data/osint.db
+      # motore dork senza chiave: l'istanza SearXNG qui sotto (modificabile da Impostazioni)
+      OSINT_SEARXNG_URL: http://searxng:8080
     volumes:
       - osint-data:/data
     env_file:
       - path: .env
         required: false
+    depends_on:
+      - searxng
+
+  # Metamotore open source usato dalla fonte dork al posto delle API a pagamento (vedi docs/DESIGN.md).
+  # "latest" di proposito: SearXNG aggiorna spesso i parser dei motori a monte quando questi cambiano.
+  searxng:
+    image: searxng/searxng:latest
+    ports:
+      # solo localhost: serve anche quando l'app gira fuori da Docker (URL http://127.0.0.1:8888)
+      - "127.0.0.1:8888:8080"
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-}
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    # SearXNG non parte senza secret_key: se SEARXNG_SECRET non e' in .env ne genera una casuale a ogni avvio
+    # (all'app non serve stabile: usa solo l'API JSON, senza cookie).
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        export SEARXNG_SECRET="$${SEARXNG_SECRET:-$$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')}";
+        exec /usr/local/searxng/entrypoint.sh
 
 volumes:
   osint-data:

@@ -143,6 +143,7 @@ da ogni utente con il **proprio account** dalla pagina `/settings` (nessuna chia
 | SerpAPI (Google) | API key | piano gratuito limitato |
 | Brave Search API | API key | richiede registrazione |
 | Google Programmable Search | API key + `cx` | quota giornaliera limitata |
+| SearXNG (self-hosted) | URL istanza (in Docker da `OSINT_SEARXNG_URL`) | nessuna chiave: vedi v6 |
 | DuckDuckGo | nessuno | ripiego, spesso bloccato (HTTP 202) |
 
 Verificare sempre i limiti dei piani sui siti dei fornitori: non sono riportati qui perché cambiano.
@@ -218,6 +219,9 @@ Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: 
 | `OSINT_SMTP_MAX` / `OSINT_SMTP_DELAY` / `OSINT_SMTP_TIMEOUT` | 50 / 1 / 10 | probe SMTP |
 | `OSINT_SMTP_HELO` / `OSINT_SMTP_FROM` | FQDN / `<>` | identita' annunciata nel probe |
 | `GITHUB_TOKEN` / `HUNTER_API_KEY` | - | alternative alle chiavi da Impostazioni |
+| `OSINT_SEARXNG_URL` / `OSINT_SEARXNG_DELAY` | in Docker `http://searxng:8080` / 3 | istanza SearXNG, pausa tra le query |
+| `OSINT_SEARXNG_ENGINES` | `google cse,yahoo,bing,duckduckgo` | motori a monte interrogati da SearXNG |
+| `SEARXNG_SECRET` | casuale a ogni avvio | `secret_key` del container SearXNG |
 
 ## Mappatura ATT&CK e lato difensivo (per la presentazione)
 | Passo | Tecnica | Rilevazione | Mitigazione |
@@ -226,3 +230,47 @@ Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: 
 | Sito aziendale | T1594 | log web: crawling rapido di /team, /contatti, sitemap | niente organigramma nominativo, alias per i contatti |
 | GitHub | T1593.003 (code repositories) | - | email `noreply` nei commit, membership privata |
 | Probe SMTP | T1589.002 | burst di `RCPT TO` con mittente nullo, molti 550, `osint-check-*` | risposte uniformi (accept-all + bounce), rate limit su RCPT, tarpitting |
+
+---
+# Aggiornamento v6: motore SearXNG (dork senza chiavi)
+
+Le API dei motori hanno piani gratuiti piccoli (SerpAPI) o richiedono una carta (Brave), e Google Programmable
+Search non accetta piu' nuovi clienti. Per avere dork automatici **senza chiavi ne' account** l'app usa
+[SearXNG](https://docs.searxng.org/), un metamotore open source che gira come container accanto all'app.
+
+```
+fonte dork -> engines.SearXng -> GET {url}/search?q=...&format=json -> SearXNG -> Google, DuckDuckGo, Bing...
+```
+
+- **Docker**: `docker compose up` avvia anche il servizio `searxng` (porta solo su `127.0.0.1:8888`); il servizio
+  `web` riceve `OSINT_SEARXNG_URL=http://searxng:8080`, quindi SearXNG e' gia' configurato e, se non c'e' un motore
+  API configurato o scelto, e' il motore predefinito.
+- **Senza Docker**: avviare solo SearXNG (`docker compose up -d searxng`) e impostare `http://127.0.0.1:8888` in
+  Impostazioni (oppure `OSINT_SEARXNG_URL` in `.env`). Il valore salvato da UI ha la precedenza sulla variabile.
+- **Configurazione** (`searxng/settings.yml`, montato in sola lettura): parte dai default di SearXNG e abilita il
+  formato `json` (senza, SearXNG risponde 403), disattiva il limiter (richiederebbe Valkey) e l'image proxy.
+  La `secret_key` non e' nel repository: arriva da `SEARXNG_SECRET` (`.env`) o viene generata a ogni avvio
+  dall'entrypoint in `docker-compose.yml`; all'app non serve stabile perche' usa solo l'API JSON.
+- **Motori a monte espliciti** (`OSINT_SEARXNG_ENGINES`, parametro `engines` di SearXNG): l'app sa quali motori ha
+  interrogato. Se **tutti** sono in `unresponsive_engines` (CAPTCHA, accesso negato, timeout) la fonte fallisce con
+  un errore chiaro; se almeno uno ha risposto, 0 risultati e' una risposta valida (azienda senza profili indicizzati).
+- **Errori chiari** anche per istanza non raggiungibile, JSON non abilitato (403) e limiter attivo (429).
+
+Prova sull'istanza (SearXNG 2026.11.23, rete di sviluppo, 24/11/2026), query `site:github.com searxng`:
+
+| Motore | Esito | `site:` |
+|---|---|---|
+| `google cse` | ok | rispettato |
+| `yahoo` | ok | rispettato |
+| `bing` | ok | ignorato (risultati fuori tema, scartati dal parser dei dork) |
+| `brave` | risultati senza URL | inutilizzabile |
+| `google`, `qwant`, `duckduckgo` | accesso negato | - |
+
+I blocchi dipendono dalla rete e cambiano nel tempo: va ripetuta dalla rete dell'ITS prima della demo
+(pulsante "Testa" in Impostazioni). In SearXNG di default sono attivi solo `duckduckgo` e `google cse`:
+`searxng/settings.yml` abilita anche `yahoo` e `bing`.
+
+**Limiti** (da dire in presentazione): SearXNG non aggira i blocchi, interroga gli stessi motori che bloccano le
+richieste automatiche. Con pochi job, pausa di `OSINT_SEARXNG_DELAY` secondi tra le query e la cache delle ricerche
+funziona; con molte richieste ravvicinate Google e gli altri rispondono con CAPTCHA e i risultati calano.
+Nessun aggiramento di CAPTCHA, ne' proxy a rotazione: e' una scelta del progetto (vedi CONTRIBUTING).
