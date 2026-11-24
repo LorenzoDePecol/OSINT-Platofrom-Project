@@ -4,7 +4,9 @@
 <p><a href="/companies/{{ c.id }}">&larr; {{ c.name }}</a></p>
 <section>
   <h2>Job #{{ job.id }} <span class="muted">{{ c.name }} &middot; {{ c.domain }}</span></h2>
-  {% include "_job_body.html" %}
+  <div {% if active %}data-sse="/jobs/{{ job.id }}/events"{% endif %}>
+    {% include "_job_body.html" %}
+  </div>
 </section>
 <section id="emails"></section>
 {% endblock %}

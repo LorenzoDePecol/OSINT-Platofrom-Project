@@ -1,15 +1,26 @@
-<div id="job-body"
-     {% if active %}hx-get="/jobs/{{ job.id }}/body" hx-trigger="every 2s" hx-target="#job-body" hx-swap="outerHTML"{% endif %}>
+<div id="job-body">
   <p>
     <span class="badge st-{{ job.status }}">{{ status_label[job.status] }}</span>
-    Fonti: <code>{{ job.sources.replace(",", ", ") }}</code> &middot; persone trovate: {{ job.found }}
+    persone trovate: <b>{{ job.found }}</b>
+    {% if active %}<span class="muted">&middot; aggiornamento in tempo reale</span>{% endif %}
   </p>
   <p class="muted">
     creato {{ job.created_at }} UTC
     {% if job.started_at %}&middot; avviato {{ job.started_at }}{% endif %}
     {% if job.finished_at %}&middot; terminato {{ job.finished_at }}{% endif %}
   </p>
-  {% if job.error %}<p class="err">Errori: {{ job.error }}</p>{% endif %}
+
+  <table class="sources">
+    <tr><th>Fonte</th><th>Stato</th><th>Trovati</th><th>Dettaglio</th></tr>
+    {% for s in job_sources %}
+    <tr>
+      <td>{{ source_label.get(s.source, s.source) }}</td>
+      <td><span class="badge st-{{ s.status }}">{{ status_label[s.status] }}</span></td>
+      <td>{{ s.found if s.status == "done" else "" }}</td>
+      <td>{% if s.error %}<span class="err">{{ s.error }}</span>{% elif s.status == "running" %}<span class="muted">{{ s.note }}</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
   {% if job.pattern_note %}<p class="ok">Email: {{ job.pattern_note }}</p>{% endif %}
 
   <div class="actions">

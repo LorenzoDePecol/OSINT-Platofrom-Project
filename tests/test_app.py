@@ -83,3 +83,21 @@ def test_ui_works_offline():
     assert "unpkg.com" not in page and "/static/vendor/htmx-2.0.4.min.js" in page
     for f in ("htmx-2.0.4.min.js", "alpinejs-3.14.8.min.js"):
         assert client.get(f"/static/vendor/{f}").status_code == 200
+
+
+def test_job_events_stream():
+    cid = _create().headers["HX-Redirect"].rsplit("/", 1)[1]
+    jid = client.post(f"/companies/{cid}/jobs", data={"sources": ["demo"]}).headers["HX-Redirect"].rsplit("/", 1)[1]
+    with client.stream("GET", f"/jobs/{jid}/events") as r:
+        assert r.headers["content-type"].startswith("text/event-stream")
+        text = r.read().decode()
+    assert text.startswith("event: body\ndata: ") and "Rossi" in text
+    assert text.rstrip().endswith("event: end\ndata:")
+    page = client.get(f"/jobs/{jid}").text
+    assert "data-sse" not in page and "Demo (dati fittizi)" in page   # finito: nessuno stream
+    assert client.get("/jobs/999/events").status_code == 404
+
+
+def test_sse_format():
+    from app.main import _sse
+    assert _sse("body", "a\nb") == "event: body\ndata: a\ndata: b\n\n"

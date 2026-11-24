@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from html import escape
 from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -133,10 +134,18 @@ def _job_context(job) -> dict:
         "job": job,
         "c": companies.get_company(job["company_id"]),
         "people": jobs.job_people(job["id"]),
+        "job_sources": jobs.job_sources(job["id"]),
+        "source_label": {n: s.label for n, s in REGISTRY.items()},
         "active": job["status"] in jobs.ACTIVE,
         "status_label": jobs.STATUS_LABEL,
         "patterns": list(emailgen.PATTERNS),
     }
+
+
+def _sse(event: str, data: str) -> str:
+    """Un messaggio Server-Sent Events; i dati su piu' righe vanno prefissati riga per riga."""
+    lines = "\n".join(f"data: {line}" for line in data.splitlines() or [""])
+    return f"event: {event}\n{lines}\n\n"
 
 
 @app.post("/companies/{company_id}/jobs", response_class=HTMLResponse)
@@ -159,8 +168,36 @@ def job_detail(request: Request, job_id: int):
 
 @app.get("/jobs/{job_id}/body", response_class=HTMLResponse)
 def job_body(request: Request, job_id: int):
-    """Frammento aggiornato dal polling htmx finche' il job e' attivo."""
+    """Frammento della pagina del job (usato anche come ripiego se il browser non supporta SSE)."""
     return templates.TemplateResponse(request, "_job_body.html", _job_context(_job_or_404(job_id)))
+
+
+@app.get("/jobs/{job_id}/events")
+async def job_events(request: Request, job_id: int):
+    """Progresso in tempo reale: invia il frammento `_job_body.html` a ogni cambiamento, poi `end`."""
+    _job_or_404(job_id)
+    body = templates.get_template("_job_body.html")
+
+    def render() -> tuple[tuple, str | None, bool]:
+        job = jobs.get_job(job_id)
+        if job is None:
+            return (), None, True
+        return jobs.snapshot(job_id), body.render(_job_context(job)), job["status"] not in jobs.ACTIVE
+
+    async def stream():
+        last = None
+        while not await request.is_disconnected():
+            sig, html, finished = await asyncio.to_thread(render)
+            if html is not None and sig != last:
+                last = sig
+                yield _sse("body", html)
+            if finished:
+                yield _sse("end", "")
+                return
+            await asyncio.sleep(0.5)
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.post("/jobs/{job_id}/cancel")
