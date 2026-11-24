@@ -220,6 +220,7 @@ Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: 
 | `OSINT_SMTP_MAX` / `OSINT_SMTP_DELAY` / `OSINT_SMTP_TIMEOUT` | 50 / 1 / 10 | probe SMTP |
 | `OSINT_SMTP_HELO` / `OSINT_SMTP_FROM` | FQDN / `<>` | identita' annunciata nel probe |
 | `GITHUB_TOKEN` / `HUNTER_API_KEY` | - | alternative alle chiavi da Impostazioni |
+| `OSINT_NER` / `OSINT_NER_MODEL` | 1 / `it_core_news_sm` | NER locale facoltativo: `0` lo disattiva; modello spaCy |
 | `OSINT_SEARXNG_URL` / `OSINT_SEARXNG_DELAY` | in Docker `http://searxng:8080` / 3 | istanza SearXNG, pausa tra le query |
 | `OSINT_SEARXNG_ENGINES` | `google cse,yahoo,bing,duckduckgo` | motori a monte interrogati da SearXNG |
 | `SEARXNG_SECRET` | casuale a ogni avvio | `secret_key` del container SearXNG |
@@ -482,3 +483,43 @@ Analisi **locali** sui dati gia' raccolti (nessuna richiesta in piu'):
   (`mrossi`, `rossi.m`) invece di scartarli; a fine job vengono confrontati con le persone trovate: un account
   conta solo se corrisponde a una sola persona, vince lo schema con piu' conferme (es. `flast`), mostrato come
   "Convenzione degli account".
+
+---
+# Aggiornamento v14: NER locale e report di esposizione
+
+## NER locale facoltativo (`app/ner.py`)
+Le regole di `names.py` riconoscono i nomi isolati (riga a se', titoli, link `mailto`); un modello NER trova anche
+quelli dentro frasi libere ("il nostro CTO Mario Rossi guida..."). Usa spaCy **in locale**: nessun testo lascia il PC.
+- Non e' nelle dipendenze base (CI e immagine Docker restano leggere): `pip install -r requirements-ner.txt` e poi
+  `python -m spacy download it_core_news_sm` (o `_lg`, piu' preciso).
+- Se spaCy o il modello mancano, `persons()` restituisce `[]` e l'app funziona come prima. Lo stato e' mostrato in
+  Impostazioni. I test lo disattivano (`OSINT_NER=0` in `conftest.py`) per non dipendere dall'installazione.
+- Il sito aziendale (`sources/website.py`) lo usa sul testo delle pagine team, in aggiunta alle regole.
+
+## Report di esposizione (`app/report.py`, `templates/report.html`)
+Pagina stampabile (pulsante "Stampa / salva in PDF" del browser) pensata per chi ha commissionato l'analisi, lato
+difensivo.
+- **Rotte**: `/companies/{id}/report` (tutti i job terminati del profilo) e `/jobs/{id}/report` (un solo job, anche
+  se non ancora terminato). Link dalle pagine profilo e job.
+- **Nessuna richiesta esterna**: si costruisce dai dati gia' salvati (`job_people`, `job_findings`, `emails`).
+- **Contenuto**: livello di esposizione complessivo, contatori, problemi principali (gravita' alta/media, max 10),
+  contromisure, persone aggregate, tabelle per area (posta e spoofing, domini simili, superficie esposta, servizi
+  cloud, persone e account, sedi/numeri/metadati).
+- **Livello di esposizione** = gravita' peggiore tra le informazioni (alta -> Alto, media -> Medio, altrimenti
+  Basso). Se ci sono persone con ruoli di direzione o finanza pubblici, il livello non scende sotto Medio (rischio
+  BEC / truffa del CEO). Indica quanto un'informazione facilita un attacco, non una vulnerabilita' sfruttata.
+- **Dati aggregati**: per ogni (tipo, titolo) conta l'informazione del job piu' recente; una persona vale una volta
+  sola anche se compare in piu' job (chiave: nome normalizzato).
+- **Contromisure**: tabella `RECOMMENDATIONS` per tipo di informazione, nell'ordine fisso della tabella e senza
+  duplicati; compaiono solo per i tipi con gravita' almeno bassa. In piu': pulizia metadati se la fonte documenti ha
+  trovato persone, formazione anti-phishing se ci sono persone esposte, risposte SMTP uniformi se il probe ha
+  confermato indirizzi.
+- **Minimizzazione dei dati (GDPR)**: di default **nessun nome ne' email** nel report, solo conteggi per area e per
+  fonte. L'elenco nominativo e' un'appendice solo con `?nomi=1` (link "Includi l'elenco nominativo").
+- **Registro delle attivita'**: ogni generazione e' registrata come `export` ("report (...)", con la dicitura "con
+  elenco nominativo" se richiesto); il registro non contiene mai nomi o email.
+- **Sicurezza**: i testi delle informazioni (arrivano da fonti esterne) sono sempre escapati da Jinja.
+- Test: `tests/test_report.py` (aggregazione, livello, contromisure, minimizzazione, escape, registro, assenza di rete).
+
+Per aggiungere una contromisura: voce in `RECOMMENDATIONS` e, se e' un nuovo tipo, la sua sezione in `SECTIONS`.
+
