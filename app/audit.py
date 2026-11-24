@@ -21,6 +21,9 @@ ACTIONS = {
     "emails_generated": "email generate",
     "smtp_probe": "verifica SMTP avviata",
     "export": "dati esportati",
+    "file_fetched": "file scaricato",
+    "file_saved": "file salvato sul PC",
+    "file_deleted": "copia locale di un file eliminata",
     "purge": "pulizia automatica",
     "retention_changed": "soglie di conservazione modificate",
 }

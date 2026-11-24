@@ -18,7 +18,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-from . import audit, engines, settings
+from . import audit, engines, files, settings
 from .db import connect
 
 ACTIVE = ("pending", "running")
@@ -142,7 +142,8 @@ def purge(trigger: str = "automatica") -> dict[str, int]:
     with connect() as c:
         targets = _targets()
         for k in ("jobs_old", "jobs_extra"):
-            if k in targets:  # ON DELETE CASCADE: job_people -> emails, job_sources
+            if k in targets:  # ON DELETE CASCADE: job_people -> emails, job_sources, job_files
+                files.remove_job_files(r[0] for r in c.execute(targets[k][0], targets[k][1]).fetchall())
                 c.execute(f"DELETE FROM jobs WHERE id IN ({targets[k][0]})", targets[k][1])
         c.execute(f"DELETE FROM search_cache WHERE rowid IN ({targets['cache'][0]})", targets["cache"][1])
         if "audit" in targets:
@@ -174,6 +175,7 @@ def delete_job(job_id: int, force: bool = False) -> bool:
                 raise RetentionError("Il job e' in corso: annullalo prima di eliminarlo")
             c.execute("UPDATE jobs SET cancel_requested=1 WHERE id=?", (job_id,))
         people = c.execute("SELECT COUNT(*) FROM job_people WHERE job_id=?", (job_id,)).fetchone()[0]
+        files.remove_job_files([job_id])  # le copie dei file scaricati vanno sovrascritte e tolte dal disco
         c.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
     checkpoint()
     audit.log("job_deleted", {"id": row["id"], "domain": row["domain"]}, f"job {job_id}, {people} persone")
@@ -190,6 +192,7 @@ def delete_company_data(company_id: int) -> int:
             raise RetentionError("C'e' un job in corso: annullalo prima di eliminare i dati")
         people = c.execute("SELECT COUNT(*) FROM job_people p JOIN jobs j ON j.id = p.job_id WHERE j.company_id=?",
                            (company_id,)).fetchone()[0]
+        files.remove_job_files(r[0] for r in c.execute("SELECT id FROM jobs WHERE company_id=?", (company_id,)))
         n = c.execute("DELETE FROM jobs WHERE company_id=?", (company_id,)).rowcount
     checkpoint()
     audit.log("company_data_deleted", co, f"{n} job, {people} persone")
@@ -208,6 +211,7 @@ def delete_company(company_id: int, force: bool = False) -> bool:
             raise RetentionError("C'e' un job in corso: annullalo prima di eliminare il profilo")
         n_jobs = c.execute("SELECT COUNT(*) FROM jobs WHERE company_id=?", (company_id,)).fetchone()[0]
         c.execute("UPDATE jobs SET cancel_requested=1 WHERE company_id=?", (company_id,))
+        files.remove_job_files(r[0] for r in c.execute("SELECT id FROM jobs WHERE company_id=?", (company_id,)))
         c.execute("DELETE FROM companies WHERE id=?", (company_id,))
     checkpoint()
     audit.log("company_deleted", co, f"con {n_jobs} job")

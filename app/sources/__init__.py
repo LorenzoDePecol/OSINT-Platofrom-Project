@@ -1,5 +1,5 @@
 from .archive import CommonCrawlSource, WaybackSource
-from .base import Cancelled, Finding, Person, Source, SourceError, Target
+from .base import Cancelled, FileRef, Finding, Person, Source, SourceError, Target
 from .buckets import BucketsSource
 from .demo import DemoSource
 from .dns_mail import DnsMailSource
@@ -37,4 +37,4 @@ def run_sources(names: list[str], target: Target) -> list[Person]:
     return people
 
 
-__all__ = ["REGISTRY", "Cancelled", "Finding", "Person", "Source", "SourceError", "Target", "run_sources"]
+__all__ = ["REGISTRY", "Cancelled", "FileRef", "Finding", "Person", "Source", "SourceError", "Target", "run_sources"]

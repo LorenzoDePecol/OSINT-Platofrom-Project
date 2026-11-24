@@ -94,6 +94,26 @@ CREATE TABLE IF NOT EXISTS job_findings (
 );
 CREATE INDEX IF NOT EXISTS idx_job_findings_job ON job_findings(job_id);
 
+-- file trovati durante le ricerche (solo l'indirizzo: il contenuto si scarica a mano, vedi app/files.py)
+CREATE TABLE IF NOT EXISTS job_files (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id        INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    source        TEXT NOT NULL,
+    url           TEXT NOT NULL,
+    title         TEXT NOT NULL DEFAULT '',
+    category      TEXT NOT NULL DEFAULT '',
+    severity      TEXT NOT NULL DEFAULT 'info',
+    status        TEXT NOT NULL DEFAULT 'found',   -- found / downloaded / failed
+    size          INTEGER,
+    sha256        TEXT NOT NULL DEFAULT '',
+    content_type  TEXT NOT NULL DEFAULT '',
+    kind          TEXT NOT NULL DEFAULT '',        -- riconosciuto dal contenuto: pdf, docx, text, image, exe...
+    error         TEXT NOT NULL DEFAULT '',
+    downloaded_at TEXT,
+    UNIQUE (job_id, url)
+);
+CREATE INDEX IF NOT EXISTS idx_job_files_job ON job_files(job_id);
+
 -- registro delle attivita' (GDPR, accountability): chi ha fatto cosa e su quale profilo.
 -- Mai dati personali delle persone trovate: solo azioni, profili, fonti e conteggi.
 CREATE TABLE IF NOT EXISTS audit_log (
