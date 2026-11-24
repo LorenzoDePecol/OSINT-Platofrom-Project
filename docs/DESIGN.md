@@ -230,6 +230,7 @@ Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: 
 | `OSINT_ARCHIVE_SNAPSHOTS` | 3 | snapshot Wayback per pagina (anni diversi) |
 | `OSINT_COMMONCRAWL_CRAWLS` | 2 | crawl di Common Crawl interrogati (i piu' recenti) |
 | `OSINT_ARCHIVE_SUBDOMAINS` | 0 | 1 = cerca anche nei sottodomini (lento sui domini grandi) |
+| `OSINT_DOCS_MAX_IMAGES` | 10 | immagini JPEG/TIFF lette per i metadati EXIF |
 | `OSINT_TYPOSQUAT_MAX` / `OSINT_TYPOSQUAT_WORKERS` | 400 / 16 | varianti di dominio controllate, interrogazioni DNS in parallelo |
 | `OSINT_SUBDOMAINS_RESOLVE` | 200 | sottodomini dai certificati verificati via DNS |
 | `OSINT_RETENTION_DAYS` / `OSINT_RETENTION_KEEP_JOBS` | 90 / 0 | job terminati conservati per N giorni / solo gli ultimi N per profilo (0 = nessun limite; modificabili da Impostazioni) |
@@ -242,6 +243,7 @@ Celle CSV che iniziano con `= + - @` prefissate con `'` (CSV/formula injection: 
 | Sito aziendale | T1594 | log web: crawling rapido di /team, /contatti, sitemap | niente organigramma nominativo, alias per i contatti |
 | GitHub | T1593.003 (code repositories) | - | email `noreply` nei commit, membership privata |
 | DNS e sicurezza della posta | T1590.002 (DNS), T1596.001 | nessuna: DNS pubblico | DMARC p=reject, SPF -all, DKIM, MTA-STS; togliere i record TXT di verifica non piu' necessari |
+| Tecnologie, sedi, numeri, EXIF | T1592.002 (software), T1591.001 (sedi), T1589 | log web | nascondere le versioni (Server, X-Powered-By), aggiornare le librerie, ripulire i metadati delle immagini |
 | Domini simili (typosquatting) | T1583.001 (acquisto domini, lato attaccante) | monitoraggio dei nuovi domini registrati | registrare le varianti piu' pericolose, formazione sul controllo del mittente |
 | Sottodomini dai certificati | T1596.003 (certificati digitali) | nessuna: log pubblici | togliere i nomi non usati, certificati jolly per i servizi interni, non esporre test e pannelli admin |
 | Wayback Machine, Common Crawl | T1593.002, T1594 (copie d'archivio) | nessuna: non si contatta l'azienda | chiedere la rimozione delle pagine a Internet Archive, `robots.txt` per i crawl futuri, niente organigramma nominativo |
@@ -439,3 +441,23 @@ i sensibili (VPN, webmail, SSO, admin, phpmyadmin, jenkins, kibana, dev/test/sta
 gravita' se rispondono ancora, piu' un riepilogo con l'elenco completo nei dati dell'export. Le email del dominio
 presenti nei certificati diventano persone solo se il nome e' ricavabile (`mario.rossi@`). Prova su python.org:
 73 sottodomini, 53 attivi, 34 s.
+
+---
+# Aggiornamento v12: tecnologie, sedi, numeri aziendali, metadati delle immagini
+
+Nessuna fonte nuova: le fonti attive che gia' scaricano pagine del sito ne ricavano di piu' (`app/sitefacts.py`,
+funzioni pure su HTML e intestazioni).
+
+- **`website`, tecnologie** (dalla home e dalle intestazioni HTTP): CMS (WordPress, Joomla, Drupal, Shopify,
+  Wix...), librerie (jQuery, Bootstrap), servizi (Tag Manager, Analytics, HubSpot, cookie banner), server
+  (Server, X-Powered-By). Gravita': versione **fuori supporto** -> media (PHP < 8.2, IIS < 10, Apache 2.2,
+  jQuery < 3.5.0 con CVE-2020-11022/11023; tabella `UNSUPPORTED` da aggiornare nel tempo); versione **esposta**
+  nelle intestazioni -> bassa. Prova reale: python.org carica jQuery 1.8.2.
+- **`website`, sedi**: indirizzi schema.org `PostalAddress` (JSON-LD e microdata).
+- **`website`, numeri aziendali**: link `tel:`, fissi italiani e numeri verdi nel testo. **I cellulari sono
+  esclusi apposta** (sulle pagine team sono spesso numeri personali); esclusi anche partita IVA, codice fiscale e
+  REA, che hanno la stessa forma di un fisso (falso positivo trovato dai test). Massimo 10 numeri.
+- **`documents`, EXIF delle immagini** JPEG/TIFF del sito (al massimo `OSINT_DOCS_MAX_IMAGES`): autore e copyright
+  (anche XPAuthor di Windows), software. Gli autori delle foto sono **informazioni, non persone** (spesso fotografi
+  esterni o agenzie). Delle coordinate GPS si registra **solo la presenza**, mai i valori: potrebbero indicare dove
+  vive un dipendente. Pillow apre l'immagine in modo pigro, senza decodificare i pixel.

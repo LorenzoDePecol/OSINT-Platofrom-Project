@@ -42,6 +42,7 @@ from .dorks import company_key
 from .website import load_robots, merge_same_source, same_site
 
 DOC_EXTENSIONS = (".pdf", ".docx", ".xlsx", ".pptx")
+IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".tif", ".tiff")  # formati con EXIF (PNG e WebP di solito ne sono privi)
 # pagine che di solito elencano documenti scaricabili
 PAGE_KEYWORDS = ("download", "document", "documenti", "media", "press", "stampa", "brochure", "catalog",
                  "bilanc", "report", "trasparenza", "investor", "pubblicazion", "publication", "risorse",
@@ -81,6 +82,18 @@ def document_links(page_html: str, page_url: str, domain: str) -> list[str]:
         url = urljoin(page_url, a["href"]).split("#")[0]
         if is_document(url) and same_site(url, page_url, domain):
             out[url] = None
+    return list(out)
+
+
+def image_links(page_html: str, page_url: str, domain: str) -> list[str]:
+    """Immagini JPEG/TIFF dello stesso sito (tag img e link diretti)."""
+    soup = BeautifulSoup(page_html, "html.parser")
+    out: dict[str, None] = {}
+    for tag, attr in (("img", "src"), ("a", "href")):
+        for el in soup.find_all(tag, **{attr: True}):
+            url = urljoin(page_url, el[attr]).split("#")[0]
+            if urlparse(url).path.lower().endswith(IMAGE_EXTENSIONS) and same_site(url, page_url, domain):
+                out[url] = None
     return list(out)
 
 
@@ -141,6 +154,37 @@ def office_metadata(data: bytes) -> list[tuple[str, str]]:
             value = html.unescape(m.group(1)).strip()
             if value:
                 out.append((value, label))
+    return out
+
+
+EXIF_ARTIST, EXIF_COPYRIGHT, EXIF_SOFTWARE, EXIF_XPAUTHOR, EXIF_GPS = 0x013B, 0x8298, 0x0131, 0x9C9D, 0x8825
+
+
+def exif_metadata(data: bytes) -> dict:
+    """{authors, software, gps} dai dati EXIF di un JPEG/TIFF. Le coordinate GPS NON vengono lette: si registra
+    solo che ci sono (privacy: potrebbero indicare dove vive o si trova un dipendente)."""
+    from PIL import Image
+
+    out = {"authors": [], "software": "", "gps": False}
+    try:
+        with Image.open(io.BytesIO(data)) as img:  # apertura pigra: i pixel non vengono decodificati
+            exif = img.getexif()
+            for tag in (EXIF_ARTIST, EXIF_COPYRIGHT):
+                value = exif.get(tag)
+                if isinstance(value, str) and value.strip(" \0"):
+                    out["authors"].append(value.strip(" \0"))
+            xp = exif.get(EXIF_XPAUTHOR)
+            if isinstance(xp, (bytes, tuple)):
+                raw = bytes(xp) if isinstance(xp, tuple) else xp
+                value = raw.decode("utf-16-le", "ignore").strip(" \0")
+                if value:
+                    out["authors"].append(value)
+            software = exif.get(EXIF_SOFTWARE)
+            out["software"] = software.strip(" \0") if isinstance(software, str) else ""
+            out["gps"] = bool(exif.get_ifd(EXIF_GPS))
+    except Exception:  # noqa: BLE001 - file non fidato: qualunque errore = nessun metadato
+        return {"authors": [], "software": "", "gps": False}
+    out["authors"] = list(dict.fromkeys(out["authors"]))
     return out
 
 
@@ -257,13 +301,14 @@ class DocumentsSource:
             return None
         return resp.text
 
-    def _from_site(self, target: Target, delay: float) -> list[str]:
+    def _from_site(self, target: Target, delay: float, images: list[str]) -> list[str]:
         base = target.website or f"https://{target.domain}"
         target.progress("home page")
         home = self._html(base)
         if home is None:
             raise SourceError("Sito non raggiungibile, risposta non HTML o bloccato da robots.txt")
         docs = document_links(home, base, target.domain)
+        images += image_links(home, base, target.domain)
         pages = listing_pages(home, base, target.domain)
         sitemap = self._html(urljoin(base, "/sitemap.xml"))
         if sitemap:
@@ -282,6 +327,7 @@ class DocumentsSource:
             page_html = self._html(page)
             if page_html:
                 docs += document_links(page_html, page, target.domain)
+                images += image_links(page_html, page, target.domain)
         return docs
 
     def _from_engine(self, target: Target) -> list[str]:
@@ -296,8 +342,9 @@ class DocumentsSource:
         max_bytes = int(float(os.environ.get("OSINT_DOCS_MAX_MB", "10")) * 1024 * 1024)
         errors: list[str] = []
         docs: list[str] = []
+        images: list[str] = []
         try:
-            docs += self._from_site(target, delay)
+            docs += self._from_site(target, delay, images)
         except SourceError as e:
             errors.append(f"sito: {e}")
         if os.environ.get("OSINT_DOCS_SEARCH", "1") != "0":
@@ -307,7 +354,7 @@ class DocumentsSource:
             except EngineError as e:
                 errors.append(f"motore: {e}")
         docs = list(dict.fromkeys(docs))
-        if not docs and errors:
+        if not docs and not images and errors:
             raise SourceError("Nessun documento trovato: " + "; ".join(errors))
 
         people: list[Person] = []
@@ -327,5 +374,45 @@ class DocumentsSource:
             for value, _field in extract_metadata(data):
                 people += authors_to_people(value, target.company, target.domain, url)
         result = boost_repeated(people)
-        target.progress(f"{read} documenti letti su {len(docs)} trovati, {len(result)} autori")
+        n_images = self._images(target, list(dict.fromkeys(images)), delay, max_bytes)
+        target.progress(f"{read} documenti letti su {len(docs)} trovati, {len(result)} autori, "
+                        f"{n_images} immagini lette")
         return result
+
+    def _images(self, target: Target, images: list[str], delay: float, max_bytes: int) -> int:
+        """EXIF delle immagini: autori e software come informazioni (non persone: spesso sono fotografi esterni
+        o agenzie), e quante immagini hanno coordinate GPS, senza salvarle."""
+        todo = images[: int(os.environ.get("OSINT_DOCS_MAX_IMAGES", "10"))]
+        authors: dict[str, list[str]] = {}
+        software: dict[str, int] = {}
+        with_gps: list[str] = []
+        read = 0
+        for i, url in enumerate(todo):
+            target.check_cancel()
+            if not self._allowed(url):
+                continue
+            self._sleep(delay)
+            target.progress(f"immagine {i + 1}/{len(todo)}: {unquote(urlparse(url).path.rsplit('/', 1)[-1])}")
+            data = self._download(url, max_bytes)
+            if not data:
+                continue
+            read += 1
+            meta = exif_metadata(data)
+            for a in meta["authors"]:
+                authors.setdefault(a, []).append(url)
+            if meta["software"]:
+                software[meta["software"]] = software.get(meta["software"], 0) + 1
+            if meta["gps"]:
+                with_gps.append(url)
+        for author, urls in authors.items():
+            target.add_finding("exif", f"Autore nelle foto: {author}", f"Campo autore/copyright EXIF in {len(urls)} "
+                               "immagini del sito (puo' essere un dipendente o un fotografo esterno).", "info", urls[0],
+                               images=urls)
+        if with_gps:
+            target.add_finding("exif", f"{len(with_gps)} immagini con coordinate GPS",
+                               "Le foto pubblicate contengono la posizione di scatto (non salvata da questo strumento). "
+                               "Correzione: rimuovere i metadati prima di pubblicare (es. exiftool -all=).", "low",
+                               with_gps[0], images=with_gps)
+        for name, n in software.items():
+            target.add_finding("exif", f"Software nelle foto: {name}", f"{n} immagini.", "info")
+        return read
