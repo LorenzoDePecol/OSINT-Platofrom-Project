@@ -31,7 +31,10 @@ FINDING_KIND = {
     "mail_provider": "Posta", "spf": "SPF", "dmarc": "DMARC", "dkim": "DKIM", "mta_sts": "MTA-STS",
     "saas": "Servizio usato", "dns_hosting": "DNS", "typosquat": "Dominio simile", "subdomain": "Sottodominio",
     "technology": "Tecnologia", "office": "Sede", "phone": "Telefono", "exif": "Metadati immagine",
-    "username": "Username", "roles": "Ruoli",
+    "username": "Username", "roles": "Ruoli", "exposed_file": "File esposto", "open_service": "Servizi esposti",
+    "vuln": "Vulnerabilita' note", "domain_reg": "Dominio", "network": "Rete", "web_header": "Sicurezza web",
+    "security_txt": "security.txt", "code_secret": "Codice su GitHub", "cloud_bucket": "Storage cloud",
+    "breach": "Violazione di dati",
 }
 POLL = 0.2  # secondi tra un controllo e l'altro mentre una fonte lavora
 

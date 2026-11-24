@@ -22,10 +22,13 @@ class ApiKey:
 
 KEYS: tuple[ApiKey, ...] = (
     ApiKey("github", "Token GitHub", "GITHUB_TOKEN", "https://github.com/settings/tokens",
-           "Facoltativo: senza token l'API consente circa 60 richieste/ora. Basta un token senza permessi "
-           "(sola lettura dei dati pubblici)."),
+           "Facoltativo per la fonte GitHub (senza token circa 60 richieste/ora), obbligatorio per la ricerca di "
+           "segreti nel codice. Basta un token senza permessi (sola lettura dei dati pubblici)."),
     ApiKey("hunter", "API key Hunter.io", "HUNTER_API_KEY", "https://hunter.io/api-keys",
            "Abilita la fonte Hunter.io (email pubbliche e formato del dominio). Piano gratuito limitato."),
+    ApiKey("hibp", "API key Have I Been Pwned", "HIBP_API_KEY", "https://haveibeenpwned.com/API/Key",
+           "Abilita la fonte delle violazioni di dati. Serve l'abbonamento alla ricerca per dominio e il dominio "
+           "verificato nel pannello HIBP."),
 )
 KEY_BY_ID = {k.id: k for k in KEYS}
 
