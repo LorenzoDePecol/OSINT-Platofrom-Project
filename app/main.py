@@ -57,7 +57,8 @@ def service_worker():
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
     return templates.TemplateResponse(request, "companies.html",
-                                      {"companies": companies.list_companies()})
+                                      {"companies": companies.list_companies(),
+                                       "patterns": list(emailgen.PATTERNS)})
 
 
 @app.post("/companies", response_class=HTMLResponse)
@@ -68,9 +69,12 @@ def create_company(
     notes: str = Form(""),
     authorized: str = Form(None),
     auth_note: str = Form(""),
+    github_org: str = Form(""),
+    email_pattern: str = Form(""),
 ):
     try:
-        cid = companies.create_company(name, domain, website, notes, bool(authorized), auth_note)
+        cid = companies.create_company(name, domain, website, notes, bool(authorized), auth_note,
+                                       github_org, email_pattern)
     except companies.ProfileError as e:
         return _error(str(e))
     # HX-Redirect: htmx porta l'utente alla pagina del profilo appena creato
@@ -81,7 +85,7 @@ def create_company(
 def company_detail(request: Request, company_id: int):
     return templates.TemplateResponse(
         request, "company.html",
-        {"c": _company_or_404(company_id), "sources": REGISTRY.values(),
+        {"c": _company_or_404(company_id), "sources": REGISTRY.values(), "patterns": list(emailgen.PATTERNS),
          "jobs": jobs.list_jobs(company_id), "status_label": jobs.STATUS_LABEL,
          "engine_label": _engine_label(engines.active_engine_id())},
     )
@@ -96,10 +100,13 @@ def edit_company(
     notes: str = Form(""),
     authorized: str = Form(None),
     auth_note: str = Form(""),
+    github_org: str = Form(""),
+    email_pattern: str = Form(""),
 ):
     _company_or_404(company_id)
     try:
-        companies.update_company(company_id, name, domain, website, notes, bool(authorized), auth_note)
+        companies.update_company(company_id, name, domain, website, notes, bool(authorized), auth_note,
+                                 github_org, email_pattern)
     except companies.ProfileError as e:
         return _error(str(e))
     return HTMLResponse("", headers={"HX-Redirect": f"/companies/{company_id}"})

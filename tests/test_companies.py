@@ -33,3 +33,21 @@ def test_crud_roundtrip():
     assert co.get_company(cid)["authorized"] == 0
     assert [r["name"] for r in co.list_companies()] == ["Acme X"]
     assert co.delete_company(cid) is True and co.get_company(cid) is None
+
+
+def test_github_org_and_email_pattern():
+    from app import companies as co
+
+    cid = co.create_company("Acme", "acme.example", github_org="https://github.com/Acme-Lab/",
+                            email_pattern="flast")
+    c = co.get_company(cid)
+    assert c["github_org"] == "Acme-Lab" and (c["email_pattern"], c["email_pattern_source"]) == ("flast", "manual")
+    assert co.save_inferred_pattern(cid, "first.last") is False  # la scelta manuale vince
+    co.update_company(cid, "Acme", "acme.example")                # torna ad automatico
+    assert co.get_company(cid)["email_pattern"] == ""
+    assert co.save_inferred_pattern(cid, "first.last") is True
+    co.update_company(cid, "Acme", "acme.example")                # il dedotto resta
+    assert co.get_company(cid)["email_pattern"] == "first.last"
+    for bad in ({"github_org": "a/b c"}, {"email_pattern": "boh"}):
+        with pytest.raises(co.ProfileError):
+            co.create_company("X", "x.example", **bad)

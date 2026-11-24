@@ -24,6 +24,7 @@ from collections.abc import Callable
 
 from .. import engines
 from ..engines import EngineError, Hit
+from ..names import split_name
 from .base import Person, Target
 
 LEGAL_SUFFIXES = re.compile(
@@ -32,10 +33,6 @@ LEGAL_SUFFIXES = re.compile(
 )
 _LINKEDIN_SUFFIX = re.compile(r"\s*[|\-–—]\s*LinkedIn\s*$", re.IGNORECASE)
 _SEPARATORS = re.compile(r"\s+[-–—|]\s+")
-_CREDENTIALS = re.compile(
-    r",?\s*\b(ph\.?d\.?|mba|msc|bsc|cissp|ceh|oscp|pmp|dott\.?(ssa)?|ing\.?|prof\.?|dr\.?|mr|ms)\b\.?", re.IGNORECASE
-)
-_NAME_TOKEN = re.compile(r"^[^\W\d_]+(?:['’\-][^\W\d_]+)*\.?$", re.UNICODE)
 _LOCATION_HINT = re.compile(r"\b(italy|italia|milan|milano|roma|rome|area|region|regione|provincia|"
                             r"united|germany|france|spain|london|paris|berlin|netherlands)\b", re.IGNORECASE)
 
@@ -48,22 +45,12 @@ def company_key(name: str) -> str:
     return re.sub(r"[^a-z0-9 ]", "", LEGAL_SUFFIXES.sub("", name.lower())).strip()
 
 
-def _clean_name(raw: str) -> tuple[str, str] | None:
-    raw = _CREDENTIALS.sub("", raw)
-    raw = re.sub(r"[^\w\s'’\-.]", " ", raw, flags=re.UNICODE)  # emoji e simboli
-    tokens = raw.split()
-    if not 2 <= len(tokens) <= 4 or not all(_NAME_TOKEN.match(t) for t in tokens):
-        return None
-    tokens = [t.rstrip(".") for t in tokens]
-    return tokens[0], " ".join(tokens[1:])
-
-
 def parse_result(title: str, snippet: str, url: str, company: str) -> Person | None:
     """Estrae una persona da un risultato di ricerca; None se non e' un profilo credibile dell'azienda."""
     if "linkedin.com/in/" not in url:
         return None
     parts = _SEPARATORS.split(_LINKEDIN_SUFFIX.sub("", title.strip()))
-    name = _clean_name(parts[0])
+    name = split_name(parts[0])
     if not name:
         return None
     key = company_key(company)

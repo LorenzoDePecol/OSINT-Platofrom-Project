@@ -23,3 +23,4 @@ header .nav{margin-left:auto;color:#cbd5e1;text-decoration:none}
 .card h3{margin:.2rem 0}
 .row{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
 button.secondary{background:#475569}
+select{display:block;width:100%;padding:.4rem;box-sizing:border-box}

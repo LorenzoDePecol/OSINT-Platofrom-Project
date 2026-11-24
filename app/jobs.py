@@ -90,7 +90,8 @@ def run_job(job_id: int) -> None:
     if company is None:  # profilo eliminato nel frattempo
         _finish(job_id, "failed", "Profilo eliminato")
         return
-    target = Target(company["name"], company["domain"])
+    target = Target(company["name"], company["domain"], website=company["website"],
+                    github_org=company["github_org"])
     errors: list[str] = []
     ok_sources = 0
     found = 0
