@@ -31,6 +31,7 @@
       <label class="inline"><input type="checkbox" name="sources" value="{{ s.name }}" {{ "checked" if s.name == "demo" }}> {{ s.label }}</label>
       {% endfor %}
     </fieldset>
+    <p class="muted">Motore per i dork: <b>{{ engine_label }}</b> (<a href="/settings">cambia</a>)</p>
     <button {{ "disabled" if not c.authorized }}>Avvia job</button>
     <div id="job-msg"></div>
     {% if not c.authorized %}<p class="err">Conferma l'autorizzazione nel profilo per abilitare i job.</p>{% endif %}

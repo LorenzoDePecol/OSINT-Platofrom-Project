@@ -131,3 +131,32 @@ autorizzazione) e da ogni profilo lancia **job** di ricerca, con storico e risul
   efficace tra una fonte e l'altra. All'avvio i job rimasti attivi vengono marcati `failed` (`recover_interrupted`).
   Le persone trovate stanno in `job_people`. La pagina `/jobs/{id}` fa polling ogni 2 s finche' il job e' attivo.
 - Prossimo: progresso in tempo reale (B), email salvate e conferma/scarto (C): vedi `docs/ROADMAP.md`.
+
+---
+# Aggiornamento v4: motori di ricerca configurabili da UI
+
+DuckDuckGo e Google bloccano le richieste scriptate, quindi la fonte dork usa **motori con API**, configurati
+da ogni utente con il **proprio account** dalla pagina `/settings` (nessuna chiave nel repository).
+
+| Motore | Campi | Note |
+|---|---|---|
+| SerpAPI (Google) | API key | piano gratuito limitato |
+| Brave Search API | API key | richiede registrazione |
+| Google Programmable Search | API key + `cx` | quota giornaliera limitata |
+| DuckDuckGo | nessuno | ripiego, spesso bloccato (HTTP 202) |
+
+Verificare sempre i limiti dei piani sui siti dei fornitori: non sono riportati qui perché cambiano.
+
+- Codice: `app/engines.py` (un motore = una classe con `search(query) -> list[Hit]`, più il parser della risposta
+  come funzione pura), `app/settings.py` (tabella `settings` chiave/valore), `app/sources/dorks.py` (usa il motore attivo).
+- Motore attivo: scelto dall'utente; se non scelto, il primo configurato; altrimenti DuckDuckGo.
+- Aggiungere un motore: classe in `engines.py`, voce in `SPECS` con i suoi campi, test con `requests.get` simulato.
+
+## Sicurezza delle chiavi
+- Salvate **in chiaro** nel DB locale (`data/osint.db`, volume Docker): accettabile per uno strumento locale
+  monoutente; il file non va condiviso né committato (`data/` è in `.gitignore`).
+- Mai rimandate al browser: la pagina mostra solo "configurato / non configurato"; campo vuoto = mantieni il valore.
+- `requests` include l'URL completo (chiave compresa) nei messaggi d'errore: `engines._get_json` li sostituisce con
+  messaggi neutri, quindi non finiscono né in UI né in `jobs.error`. C'è un test dedicato.
+- `docker-compose.yml` pubblica la porta solo su `127.0.0.1`: l'istanza non è raggiungibile dalla rete locale.
+- Non esiste autenticazione: l'app va usata solo in locale.

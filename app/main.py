@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import companies, emailgen, jobs, validator
+from . import companies, emailgen, engines, jobs, settings, validator
 from .sources import REGISTRY
 
 BASE = Path(__file__).parent
@@ -35,6 +35,11 @@ def _company_or_404(company_id: int):
 
 def _error(msg: str, status: int = 400) -> HTMLResponse:
     return HTMLResponse(f"<p class='err'>{escape(msg)}</p>", status_code=status)
+
+
+def _engine_label(engine_id: str) -> str:
+    spec = engines.SPEC_BY_ID.get(engine_id)
+    return spec.label if spec else engines.Ddg.label
 
 
 @app.get("/health")
@@ -77,7 +82,8 @@ def company_detail(request: Request, company_id: int):
     return templates.TemplateResponse(
         request, "company.html",
         {"c": _company_or_404(company_id), "sources": REGISTRY.values(),
-         "jobs": jobs.list_jobs(company_id), "status_label": jobs.STATUS_LABEL},
+         "jobs": jobs.list_jobs(company_id), "status_label": jobs.STATUS_LABEL,
+         "engine_label": _engine_label(engines.active_engine_id())},
     )
 
 
@@ -186,3 +192,75 @@ def emails(
             rows.append({"name": f"{first} {last}", "format": fmt, "email": addr,
                          "syntax": validator.valid_syntax(addr)})
     return templates.TemplateResponse(request, "_emails.html", {"rows": rows, "mx": mx, "domain": domain})
+
+
+# ---- impostazioni: motori di ricerca API --------------------------------------------------------
+
+def _refresh() -> HTMLResponse:
+    return HTMLResponse("", headers={"HX-Refresh": "true"})
+
+
+def _spec_or_404(engine_id: str) -> engines.EngineSpec:
+    spec = engines.SPEC_BY_ID.get(engine_id)
+    if spec is None:
+        raise HTTPException(404, "Motore sconosciuto")
+    return spec
+
+
+@app.get("/settings", response_class=HTMLResponse)
+def settings_page(request: Request):
+    cards = []
+    for spec in engines.SPECS:
+        creds = engines.credentials(spec)
+        cards.append({
+            "spec": spec,
+            "configured": all(creds.values()),
+            # i segreti non vengono MAI rimandati al browser: si indica solo se sono presenti
+            "fields": [{"f": f, "is_set": bool(creds[f.name]), "value": "" if f.secret else creds[f.name]}
+                       for f in spec.fields],
+        })
+    return templates.TemplateResponse(request, "settings.html", {
+        "cards": cards, "active": engines.active_engine_id(), "ddg_label": engines.Ddg.label})
+
+
+@app.post("/settings/engine/{engine_id}", response_class=HTMLResponse)
+async def save_engine(request: Request, engine_id: str):
+    spec = _spec_or_404(engine_id)
+    form = await request.form()
+    for f in spec.fields:
+        value = str(form.get(f.name, "")).strip()
+        if len(value) > 500:
+            return _error(f"{f.label}: valore troppo lungo")
+        if value:  # vuoto = mantieni il valore esistente
+            settings.set_value(engines.setting_key(spec.id, f.name), value)
+    return _refresh()
+
+
+@app.post("/settings/engine/{engine_id}/delete", response_class=HTMLResponse)
+def delete_engine(engine_id: str):
+    spec = _spec_or_404(engine_id)
+    settings.delete_prefix(f"engine.{spec.id}.")
+    if settings.get("dork.engine") == spec.id:
+        settings.delete("dork.engine")
+    return _refresh()
+
+
+@app.post("/settings/engine/{engine_id}/test", response_class=HTMLResponse)
+def test_engine(engine_id: str):
+    """Una sola ricerca innocua per verificare chiave e quota (consuma 1 richiesta del piano)."""
+    if engine_id != "ddg":
+        _spec_or_404(engine_id)
+    try:
+        hits = engines.build(engine_id).search("OSINT open source intelligence")
+    except engines.EngineError as e:
+        return _error(str(e), 400)
+    return HTMLResponse(f"<p class='ok'>Connessione riuscita: {len(hits)} risultati.</p>")
+
+
+@app.post("/settings/active", response_class=HTMLResponse)
+def set_active_engine(engine: str = Form(...)):
+    if engine != "ddg" and (engine not in engines.SPEC_BY_ID
+                            or not engines.is_configured(engines.SPEC_BY_ID[engine])):
+        return _error("Seleziona un motore configurato")
+    settings.set_value("dork.engine", engine)
+    return _refresh()

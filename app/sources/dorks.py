@@ -9,8 +9,9 @@ Limiti noti (da citare nella presentazione):
 - nomi composti ("De Pecol"): il primo token e' il nome, il resto il cognome;
 - possono comparire ex dipendenti o omonimi: il punteggio di confidenza e' indicativo.
 
-Configurazione (variabili d'ambiente):
-  OSINT_DORK_DELAY        secondi tra una query e l'altra (default 4)
+Il motore (SerpAPI, Brave, Google CSE o DuckDuckGo) si sceglie dalla pagina Impostazioni (`app/engines.py`).
+Variabili d'ambiente opzionali:
+  OSINT_DORK_DELAY        secondi tra le query con DuckDuckGo (default 4)
   OSINT_DORK_MAX_QUERIES  numero massimo di query per job (default 3)
 """
 from __future__ import annotations
@@ -20,15 +21,10 @@ import random
 import re
 import time
 from collections.abc import Callable
-from urllib.parse import parse_qs, urlparse
 
-import requests
-from bs4 import BeautifulSoup
-
+from .. import engines
+from ..engines import EngineError, Hit
 from .base import Person, Target
-
-USER_AGENT = "Mozilla/5.0 (compatible; OSINT-Edu-Project/0.1; +educational use)"
-DDG_URL = "https://html.duckduckgo.com/html/"
 
 LEGAL_SUFFIXES = re.compile(
     r"\b(s\.?r\.?l\.?s?|s\.?p\.?a\.?|s\.?a\.?s\.?|s\.?n\.?c\.?|inc\.?|llc|ltd\.?|gmbh|ag|sa|plc|co\.?)\b",
@@ -44,8 +40,7 @@ _LOCATION_HINT = re.compile(r"\b(italy|italia|milan|milano|roma|rome|area|region
                             r"united|germany|france|spain|london|paris|berlin|netherlands)\b", re.IGNORECASE)
 
 
-class DorkError(RuntimeError):
-    """Il motore di ricerca ha bloccato o rifiutato la richiesta."""
+DorkError = EngineError  # alias storico
 
 
 def company_key(name: str) -> str:
@@ -85,28 +80,6 @@ def parse_result(title: str, snippet: str, url: str, company: str) -> Person | N
     return Person(name[0], name[1], role, source="dorks", url=url, confidence=0.6 if in_title else 0.4)
 
 
-def parse_ddg_html(html: str) -> list[tuple[str, str, str]]:
-    """Ritorna [(titolo, snippet, url)] dalla pagina HTML di DuckDuckGo. Solleva DorkError se c'e' una sfida."""
-    soup = BeautifulSoup(html, "html.parser")
-    if soup.select_one("form#challenge-form, .anomaly-modal__modal"):
-        raise DorkError("DuckDuckGo ha richiesto una verifica anti-bot: riprova piu' tardi o usa un'API")
-    out = []
-    for res in soup.select("div.result"):
-        a = res.select_one("a.result__a")
-        if not a:
-            continue
-        snip = res.select_one(".result__snippet")
-        out.append((a.get_text(" ", strip=True), snip.get_text(" ", strip=True) if snip else "",
-                    _real_url(a.get("href", ""))))
-    return out
-
-
-def _real_url(href: str) -> str:
-    """DuckDuckGo avvolge i link in //duckduckgo.com/l/?uddg=<url codificato>."""
-    q = parse_qs(urlparse(href).query)
-    return q["uddg"][0] if "uddg" in q else href
-
-
 def build_queries(company: str, max_queries: int) -> list[str]:
     base = f'site:linkedin.com/in "{company}"'
     variants = [
@@ -118,34 +91,26 @@ def build_queries(company: str, max_queries: int) -> list[str]:
     return variants[:max_queries]
 
 
-def _http_fetch(query: str) -> str:
-    resp = requests.post(DDG_URL, data={"q": query}, headers={"User-Agent": USER_AGENT}, timeout=15)
-    if resp.status_code in (202, 403, 429):
-        raise DorkError(f"Il motore ha risposto {resp.status_code} (rate limit/blocco)")
-    resp.raise_for_status()
-    return resp.text
-
-
 class DorkSource:
     name = "dorks"
-    label = "Dork motore di ricerca (LinkedIn indicizzato)"
+    label = "Dork su motore di ricerca (LinkedIn indicizzato)"
 
-    def __init__(self, fetch: Callable[[str], str] | None = None, sleep: Callable[[float], None] = time.sleep):
-        self._fetch = fetch or _http_fetch
+    def __init__(self, engine=None, sleep: Callable[[float], None] = time.sleep):
+        self._engine = engine
         self._sleep = sleep
 
     def search(self, target: Target) -> list[Person]:
-        delay = float(os.environ.get("OSINT_DORK_DELAY", "4"))
+        engine = self._engine or engines.active_engine()
         max_q = int(os.environ.get("OSINT_DORK_MAX_QUERIES", "3"))
         found: dict[tuple[str, str], Person] = {}
         for i, query in enumerate(build_queries(target.company, max_q)):
             if i:
-                self._sleep(delay + random.uniform(0, 1.5))
-            for title, snippet, url in parse_ddg_html(self._fetch(query)):
-                p = parse_result(title, snippet, url, target.company)
+                self._sleep(engine.delay + random.uniform(0, 0.5))
+            hit: Hit
+            for hit in engine.search(query):
+                p = parse_result(hit.title, hit.snippet, hit.url, target.company)
                 if p:
                     key = (p.first.lower(), p.last.lower())
                     if key not in found or p.confidence > found[key].confidence:
                         found[key] = p
         return list(found.values())
-

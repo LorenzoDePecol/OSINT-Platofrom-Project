@@ -39,7 +39,8 @@ Un commit = una modifica logica. Se lavorate in coppia, aggiungete `Co-authored-
 Ogni fonte e' un file separato: due persone su fonti diverse non vanno in conflitto.
 
 ## Regole di sicurezza ed etica (vincolanti)
-- Mai committare segreti: chiavi API vanno in `.env` (gia' in `.gitignore`), documentate in `.env.example`.
+- Mai committare segreti: ogni utente inserisce le **proprie** chiavi API dalla pagina Impostazioni (salvate nel DB locale `data/`, in `.gitignore`). Mai chiavi in codice, test, issue o screenshot. Nei test usate chiavi finte e `requests` simulato.
+- Gli errori mostrati o salvati non devono mai contenere URL con chiavi (vedi `app/engines.py`).
 - Mai committare dati reali di persone (CSV/JSON di output, screenshot con nomi reali). Per test e demo usate solo la fonte `demo` e domini fittizi (`acme.example`).
 - Testare solo su target propri/fittizi o con autorizzazione scritta.
 - Rispettare rate limit, `robots.txt` e ToS delle fonti; niente aggiramento di CAPTCHA.

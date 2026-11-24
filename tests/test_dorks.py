@@ -1,14 +1,8 @@
 import pytest
 
+from app.engines import EngineError, parse_ddg_html
 from app.sources import REGISTRY, Target
-from app.sources.dorks import (
-    DorkError,
-    DorkSource,
-    build_queries,
-    company_key,
-    parse_ddg_html,
-    parse_result,
-)
+from app.sources.dorks import DorkSource, build_queries, company_key, parse_result
 
 LI = "https://it.linkedin.com/in/mario-rossi-123"
 
@@ -58,11 +52,11 @@ DDG_HTML = """
 
 def test_parse_ddg_html_unwraps_redirect():
     rows = parse_ddg_html(DDG_HTML)
-    assert len(rows) == 3 and rows[0][2] == "https://it.linkedin.com/in/mario-rossi-123"
+    assert len(rows) == 3 and rows[0].url == "https://it.linkedin.com/in/mario-rossi-123"
 
 
 def test_challenge_page_raises():
-    with pytest.raises(DorkError):
+    with pytest.raises(EngineError):
         parse_ddg_html('<form id="challenge-form"></form>')
 
 
@@ -71,26 +65,41 @@ def test_build_queries_limit():
     assert len(qs) == 2 and qs[0] == 'site:linkedin.com/in "Acme"'
 
 
+class FakeEngine:
+    id, label, delay = "fake", "Fake", 0
+
+    def __init__(self, html=DDG_HTML):
+        self.queries, self.html = [], html
+
+    def search(self, query):
+        self.queries.append(query)
+        return parse_ddg_html(self.html)
+
+
 def test_search_dedupes_across_queries_and_sleeps_between(monkeypatch):
     monkeypatch.setenv("OSINT_DORK_MAX_QUERIES", "3")
-    monkeypatch.setenv("OSINT_DORK_DELAY", "0")
-    pauses, queries = [], []
-
-    def fetch(q):
-        queries.append(q)
-        return DDG_HTML
-
-    people = DorkSource(fetch=fetch, sleep=pauses.append).search(Target("Acme", "acme.example"))
-    assert len(queries) == 3 and len(pauses) == 2           # attesa tra le query, non prima della prima
+    pauses, eng = [], FakeEngine()
+    people = DorkSource(engine=eng, sleep=pauses.append).search(Target("Acme", "acme.example"))
+    assert len(eng.queries) == 3 and len(pauses) == 2  # attesa tra le query, non prima della prima
     assert sorted(p.last for p in people) == ["Bianchi", "Rossi"]  # deduplicati, "Altra Spa" scartata
 
 
 def test_search_propagates_block():
-    def fetch(q):
-        raise DorkError("429")
+    class Blocked:
+        id, label, delay = "b", "B", 0
 
-    with pytest.raises(DorkError):
-        DorkSource(fetch=fetch).search(Target("Acme", "acme.example"))
+        def search(self, query):
+            raise EngineError("429")
+
+    with pytest.raises(EngineError):
+        DorkSource(engine=Blocked()).search(Target("Acme", "acme.example"))
+
+
+def test_search_uses_active_engine(monkeypatch):
+    eng = FakeEngine()
+    monkeypatch.setattr("app.engines.active_engine", lambda: eng)
+    monkeypatch.setenv("OSINT_DORK_MAX_QUERIES", "1")
+    assert DorkSource().search(Target("Acme", "acme.example")) and eng.queries
 
 
 def test_registered():

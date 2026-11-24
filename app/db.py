@@ -44,6 +44,11 @@ CREATE TABLE IF NOT EXISTS job_people (
     confidence REAL NOT NULL DEFAULT 0.5
 );
 CREATE INDEX IF NOT EXISTS idx_job_people_job ON job_people(job_id);
+
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 # Prossimo step (C): tabella `emails` collegata a job_people.
 
