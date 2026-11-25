@@ -42,7 +42,7 @@ from .base import Person, SourceError, Target
 from .dorks import company_key
 from .website import load_robots, merge_same_source, same_site
 
-DOC_EXTENSIONS = (".pdf", ".docx", ".xlsx", ".pptx")
+DOC_EXTENSIONS = (".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".rtf")
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".tif", ".tiff")  # formati con EXIF (PNG e WebP di solito ne sono privi)
 # pagine che di solito elencano documenti scaricabili
 PAGE_KEYWORDS = ("download", "document", "documenti", "media", "press", "stampa", "brochure", "catalog",
@@ -61,7 +61,16 @@ _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _SPLIT_AUTHORS = re.compile(r"\s*(?:;|,|/|&|\band\b|\be\b)\s*", re.IGNORECASE)
 _LAST_FIRST = re.compile(r"\s*([^\W\d_][\w'’-]+)\s*,\s*([^\W\d_][\w'’-]+)\s*")
 _OFFICE_FIELDS = (("creator", "autore"), ("lastModifiedBy", "ultima modifica"))
+_APP_FIELDS = (("Manager", "manager"),)  # docProps/app.xml: responsabile indicato nel documento (Company = azienda, saltato)
+_ODF_FIELDS = (("creator", "autore"), ("initial-creator", "creato da"))  # meta.xml di OpenDocument (LibreOffice)
+_RTF_FIELDS = (("author", "autore"), ("operator", "ultima modifica"))
 MAX_CORE_XML = 512 * 1024
+# path del profilo utente lasciati nei metadati (template, link, percorsi): "C:\\Users\\m.rossi", "/home/mrossi"...
+_USER_PATH = re.compile(
+    r"(?:[A-Za-z]:[\\/]+Users[\\/]+|[\\/]+Documents and Settings[\\/]+|/home/|/Users/)([A-Za-z][\w.\-]{1,30})",
+    re.IGNORECASE)
+MAX_SCAN_ENTRIES = 24       # quante voci del archivio zip scandire per i path utente
+MAX_SCAN_BYTES = 2 * 1024 * 1024  # byte decompressi totali letti per la scansione (anti zip-bomb)
 
 
 # ---- ricerca dei documenti --------------------------------------------------------------------------------
@@ -138,24 +147,90 @@ def pdf_metadata(data: bytes) -> list[tuple[str, str]]:
     return out
 
 
-def office_metadata(data: bytes) -> list[tuple[str, str]]:
-    """(valore, campo) da docProps/core.xml di DOCX/XLSX/PPTX (sono archivi zip)."""
+def _zip_text(z: zipfile.ZipFile, name: str, max_bytes: int = MAX_CORE_XML) -> str:
+    """Testo di una voce dello zip, '' se assente o piu' grande di `max_bytes` (dimensione dichiarata: anti zip-bomb)."""
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            info = z.getinfo("docProps/core.xml")
-            if info.file_size > MAX_CORE_XML:  # dimensione dichiarata: protegge da zip bomb
-                return []
-            xml = z.read(info).decode("utf-8", "replace")
-    except (KeyError, zipfile.BadZipFile, OSError, RuntimeError, ValueError):
-        return []
+        info = z.getinfo(name)
+    except KeyError:
+        return ""
+    if info.file_size > max_bytes:
+        return ""
+    try:
+        return z.read(info).decode("utf-8", "replace")
+    except (OSError, RuntimeError, ValueError, zipfile.BadZipFile):
+        return ""
+
+
+def _xml_fields(xml: str, fields: tuple[tuple[str, str], ...]) -> list[tuple[str, str]]:
+    """(valore, etichetta) per i tag richiesti. Regex invece di un parser XML: il file non e' fidato e servono
+    solo pochi campi di testo; `(?:\\w+:)?` ignora il prefisso di namespace (cp:, dc:, meta:...)."""
     out = []
-    for tag, label in _OFFICE_FIELDS:
-        # regex invece di un parser XML: il file non e' fidato e servono solo due campi di testo
+    for tag, label in fields:
         for m in re.finditer(rf"<(?:\w+:)?{tag}(?:\s[^>]*)?>(.*?)</(?:\w+:)?{tag}>", xml, re.DOTALL):
             value = html.unescape(m.group(1)).strip()
             if value:
                 out.append((value, label))
     return out
+
+
+def office_metadata(data: bytes) -> list[tuple[str, str]]:
+    """(valore, campo) dai metadati di DOCX/XLSX/PPTX (OOXML) e ODT/ODS/ODP (OpenDocument), tutti archivi zip:
+    core.xml (autore, ultima modifica), app.xml (responsabile), meta.xml (autore, creato da)."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            out = _xml_fields(_zip_text(z, "docProps/core.xml"), _OFFICE_FIELDS)
+            out += _xml_fields(_zip_text(z, "docProps/app.xml"), _APP_FIELDS)
+            out += _xml_fields(_zip_text(z, "meta.xml"), _ODF_FIELDS)
+            return out
+    except (zipfile.BadZipFile, OSError, RuntimeError, ValueError):
+        return []
+
+
+def rtf_metadata(data: bytes) -> list[tuple[str, str]]:
+    """(valore, campo) dal gruppo \\info di un RTF: {\\author ...}, {\\operator ...}."""
+    text = data[:MAX_CORE_XML].decode("latin-1", "ignore")
+    out = []
+    for key, label in _RTF_FIELDS:
+        m = re.search(r"\{\\" + key + r"\s+([^{}]{1,200})\}", text)
+        if m:
+            value = m.group(1).strip()
+            if value:
+                out.append((value, label))
+    return out
+
+
+def usernames_from_paths(texts: list[str]) -> list[str]:
+    """Username ricavati dai path del profilo utente ("C:\\Users\\m.rossi", "/home/mrossi") lasciati nei metadati:
+    rivelano lo schema degli account interni anche quando il nome completo non c'e'."""
+    out: dict[str, None] = {}
+    for text in texts:
+        for m in _USER_PATH.finditer(text):
+            user = m.group(1).lower().strip(". ")
+            if USERNAME.match(user) and user not in GENERIC:
+                out[user] = None
+    return list(out)
+
+
+def embedded_usernames(data: bytes) -> list[str]:
+    """Username nei path utente dentro il file: nei zip (OOXML/ODF) si scandiscono le voci XML/rels, altrove
+    (PDF, RTF) il testo grezzo. Limitato per non decomprimere archivi enormi."""
+    if data.startswith(b"PK\x03\x04"):
+        texts: list[str] = []
+        budget = MAX_SCAN_BYTES
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                for name in z.namelist()[:MAX_SCAN_ENTRIES]:
+                    if budget <= 0:
+                        break
+                    if not name.lower().endswith((".xml", ".rels")):
+                        continue
+                    chunk = _zip_text(z, name, max_bytes=budget)
+                    budget -= len(chunk)
+                    texts.append(chunk)
+        except (zipfile.BadZipFile, OSError, RuntimeError, ValueError):
+            return []
+        return usernames_from_paths(texts)
+    return usernames_from_paths([data[:MAX_SCAN_BYTES].decode("latin-1", "ignore")])
 
 
 EXIF_ARTIST, EXIF_COPYRIGHT, EXIF_SOFTWARE, EXIF_XPAUTHOR, EXIF_GPS = 0x013B, 0x8298, 0x0131, 0x9C9D, 0x8825
@@ -195,6 +270,8 @@ def extract_metadata(data: bytes) -> list[tuple[str, str]]:
         return pdf_metadata(data)
     if data.startswith(b"PK\x03\x04"):
         return office_metadata(data)
+    if data.startswith(b"{\\rtf"):
+        return rtf_metadata(data)
     return []
 
 
@@ -390,6 +467,8 @@ class DocumentsSource:
                 people += found
                 if not found:
                     accounts.update(dict.fromkeys(account_names(value, target.company)))
+            # username lasciati nei path del profilo utente ("C:\\Users\\m.rossi"): schema degli account interni
+            accounts.update(dict.fromkeys(embedded_usernames(data)))
         result = boost_repeated(people)
         if accounts:
             target.add_finding("username", f"{len(accounts)} account nei metadati dei documenti",

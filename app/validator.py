@@ -122,6 +122,8 @@ def smtp_probe(
     timeout = float(os.environ.get("OSINT_SMTP_TIMEOUT", "10"))
     helo = os.environ.get("OSINT_SMTP_HELO") or socket.getfqdn()
     sender = os.environ.get("OSINT_SMTP_FROM", "")
+    retries = max(0, int(os.environ.get("OSINT_SMTP_RETRY", "1")))  # ritentativi sugli esiti 4xx (greylisting)
+    retry_delay = float(os.environ.get("OSINT_SMTP_RETRY_DELAY", "5"))
 
     def every(status: str, detail: str) -> dict[str, ProbeResult]:
         return {a: ProbeResult(status, detail) for a in addresses}
@@ -134,24 +136,59 @@ def smtp_probe(
     if not hosts:
         return every("unverifiable", "nessun record MX: il dominio non riceve posta")
 
-    smtp = None
+    # Failover tra gli MX in ordine di preferenza: se un host non si raggiunge o rifiuta il MAIL FROM si prova
+    # il successivo (spesso l'MX secondario ha una verifica diversa). Si ferma al primo host che apre la sessione.
+    reached = False
+    detail = "porta 25 non raggiungibile (spesso bloccata da ISP o dalla rete)"
     for host in hosts[:3]:
         try:
             smtp = smtp_factory(host, 25, timeout=timeout, local_hostname=helo)
-            break
         except (OSError, smtplib.SMTPException):
             continue
-    if smtp is None:
-        return every("unverifiable", "porta 25 non raggiungibile (spesso bloccata da ISP o dalla rete)")
+        reached = True
+        try:
+            smtp.ehlo_or_helo_if_needed()
+            code, _ = smtp.mail(sender)
+            if code >= 400:
+                detail = f"MAIL FROM rifiutato ({code})"
+                continue  # prova l'MX successivo
+            return _probe_rcpts(smtp, domain, addresses, sender, catch_probe=True,
+                                delay=delay, sleep=sleep, retries=retries, retry_delay=retry_delay)
+        except (OSError, smtplib.SMTPException) as e:
+            detail = f"connessione interrotta dal server ({type(e).__name__})"
+            continue  # l'MX ha chiuso durante l'handshake: prova il successivo
+        finally:
+            try:
+                smtp.quit()
+            except (OSError, smtplib.SMTPException):
+                pass
+    return every("unverifiable", detail if reached else
+                 "porta 25 non raggiungibile (spesso bloccata da ISP o dalla rete)")
 
+
+def _probe_rcpts(
+    smtp,
+    domain: str,
+    addresses: list[str],
+    sender: str,
+    *,
+    catch_probe: bool,
+    delay: float,
+    sleep: Callable[[float], None],
+    retries: int,
+    retry_delay: float,
+) -> dict[str, ProbeResult]:
+    """Esegue i RCPT TO su una sessione gia' aperta (MAIL FROM accettato). Rileva il catch-all, verifica ogni
+    indirizzo e **ritenta** quelli con risposta temporanea 4xx (greylisting) fino a `retries` volte: molti server
+    restituiscono un 451 alla prima richiesta e l'esito definitivo solo poco dopo, cosi' meno indirizzi restano
+    'non verificabili'."""
     results: dict[str, ProbeResult] = {}
+    temp: list[str] = []  # indirizzi con esito temporaneo 4xx da ritentare
+    catch_all = False
     try:
-        smtp.ehlo_or_helo_if_needed()
-        code, msg = smtp.mail(sender)
-        if code >= 400:
-            return every("unverifiable", f"MAIL FROM rifiutato: {code}")
-        code, _ = smtp.rcpt(f"osint-check-{secrets.token_hex(6)}@{domain}")
-        catch_all = code in (250, 251)
+        if catch_probe:
+            code, _ = smtp.rcpt(f"osint-check-{secrets.token_hex(6)}@{domain}")
+            catch_all = code in (250, 251)
         for i, addr in enumerate(addresses):
             if i:
                 sleep(delay)
@@ -160,12 +197,24 @@ def smtp_probe(
                     smtp.mail(sender)
             code, msg = smtp.rcpt(addr)
             results[addr] = classify(code, msg, catch_all)
+            if 400 <= code < 500:
+                temp.append(addr)
+        for _ in range(retries):
+            if not temp:
+                break
+            sleep(retry_delay)
+            smtp.rset()
+            smtp.mail(sender)
+            still: list[str] = []
+            for j, addr in enumerate(temp):
+                if j:
+                    sleep(delay)
+                code, msg = smtp.rcpt(addr)
+                results[addr] = classify(code, msg, catch_all)
+                if 400 <= code < 500:
+                    still.append(addr)
+            temp = still
     except (OSError, smtplib.SMTPException) as e:
         detail = f"connessione interrotta dal server ({type(e).__name__})"
         results.update({a: ProbeResult("unverifiable", detail) for a in addresses if a not in results})
-    finally:
-        try:
-            smtp.quit()
-        except (OSError, smtplib.SMTPException):
-            pass
     return results

@@ -53,6 +53,74 @@ def test_broken_or_unknown_files_give_no_metadata(data):
     assert d.extract_metadata(data) == []
 
 
+def make_office_with_app(creator: str = "", manager: str = "", company: str = "") -> bytes:
+    core = ('<cp:coreProperties xmlns:cp="x" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            f"<dc:creator>{creator}</dc:creator></cp:coreProperties>")
+    app = ('<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'
+           f"<Company>{company}</Company><Manager>{manager}</Manager></Properties>")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("docProps/core.xml", core)
+        z.writestr("docProps/app.xml", app)
+    return buf.getvalue()
+
+
+def make_odf(creator: str = "", initial: str = "") -> bytes:
+    meta = ('<office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+            'xmlns:dc="http://purl.org/dc/elements/1.1/" '
+            'xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0"><office:meta>'
+            f"<meta:initial-creator>{initial}</meta:initial-creator>"
+            f"<dc:creator>{creator}</dc:creator></office:meta></office:document-meta>")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("mimetype", "application/vnd.oasis.opendocument.text")
+        z.writestr("meta.xml", meta)
+    return buf.getvalue()
+
+
+def make_rtf(author: str = "", operator: str = "") -> bytes:
+    info = ""
+    if author:
+        info += "{\\author " + author + "}"
+    if operator:
+        info += "{\\operator " + operator + "}"
+    return ("{\\rtf1\\ansi{\\info" + info + "}Testo}").encode("latin-1")
+
+
+def test_office_app_xml_manager():
+    # il responsabile (Manager) e' una persona; Company e' l'azienda e viene ignorata come autore
+    assert d.extract_metadata(make_office_with_app(creator="Mario Rossi", manager="Anna Verdi",
+                                                   company="Acme S.r.l.")) == [
+        ("Mario Rossi", "autore"), ("Anna Verdi", "manager")]
+
+
+def test_odf_metadata():
+    assert d.extract_metadata(make_odf(creator="Giulia Bianchi", initial="Luca Neri")) == [
+        ("Giulia Bianchi", "autore"), ("Luca Neri", "creato da")]
+
+
+def test_rtf_metadata():
+    assert d.extract_metadata(make_rtf(author="Mario Rossi", operator="Anna Verdi")) == [
+        ("Mario Rossi", "autore"), ("Anna Verdi", "ultima modifica")]
+    assert d.extract_metadata(make_rtf()) == []
+
+
+def test_embedded_usernames_from_user_paths():
+    # path Windows in un RTF e in un PDF, path Unix: ne ricava gli username (schema account interni)
+    rtf = ("{\\rtf1 {\\*\\template C:\\\\Users\\\\m.rossi\\\\Modelli\\\\x.dotx}}").encode("latin-1")
+    assert d.embedded_usernames(rtf) == ["m.rossi"]
+    pdf = make_pdf("Mario Rossi") + b"\n% /home/gbianchi/report.tex"
+    assert d.embedded_usernames(pdf) == ["gbianchi"]
+    # nei file Office il path sta nei componenti XML dell'archivio
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("docProps/core.xml", "<cp/>")
+        z.writestr("word/_rels/document.xml.rels", '<r Target="C:\\Users\\a.neri\\doc.docx"/>')
+    assert d.embedded_usernames(buf.getvalue()) == ["a.neri"]
+    # valori generici scartati
+    assert d.embedded_usernames(b"/home/administrator/x /Users/Default/y") == []
+
+
 def test_office_without_core_or_with_oversized_core():
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
@@ -115,7 +183,8 @@ def test_links():
         "https://acme.example/privato/riservato.pdf"]
     assert d.listing_pages(HOME, "https://acme.example/", "acme.example") == ["https://acme.example/area-download"]
     assert d.search_query("acme.example") == (
-        "site:acme.example (filetype:pdf OR filetype:docx OR filetype:xlsx OR filetype:pptx)")
+        "site:acme.example (filetype:pdf OR filetype:docx OR filetype:xlsx OR filetype:pptx OR filetype:odt "
+        "OR filetype:ods OR filetype:odp OR filetype:rtf)")
 
 
 class Resp:
