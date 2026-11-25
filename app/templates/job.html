@@ -4,6 +4,14 @@
 <p><a href="/companies/{{ c.id }}">&larr; {{ c.name }}</a></p>
 <section>
   <h2>Job #{{ job.id }} <span class="muted">{{ c.name }} &middot; {{ c.domain }}</span></h2>
+  <!-- barra fuori dal contenitore in tempo reale: il filtro resta mentre arrivano nuovi risultati -->
+  <nav id="job-filter" class="job-filter" hidden aria-label="Filtra i contenuti del job">
+    <button type="button" class="chip" data-filter="all" aria-pressed="true">Tutto</button>
+    <button type="button" class="chip" data-filter="persone" hidden>Persone <span class="n"></span></button>
+    <button type="button" class="chip" data-filter="file" hidden>File <span class="n"></span></button>
+    <button type="button" class="chip" data-filter="email" hidden>Email <span class="n"></span></button>
+    <button type="button" class="chip" data-filter="org" hidden>Organizzazione <span class="n"></span></button>
+  </nav>
   <!-- fuori dal contenitore che si aggiorna in tempo reale: il testo cercato resta mentre arrivano nuovi nomi -->
   <div id="people-search-box" class="people-search" hidden>
     <input type="search" id="people-search" autocomplete="off" aria-label="Cerca tra le persone trovate"
@@ -14,7 +22,7 @@
     {% include "_job_body.html" %}
   </div>
 </section>
-<section id="emails">{% if emails %}{% include "_emails.html" %}{% endif %}</section>
+<section id="emails" class="job-cat" data-cat="email">{% if emails %}{% include "_emails.html" %}{% endif %}</section>
 <section>
   <form method="post" action="/jobs/{{ job.id }}/delete"
         onsubmit="return confirm('Eliminare il job #{{ job.id }} con persone ed email?{{ " Il job è ancora in corso e verrà annullato." if active }}')">

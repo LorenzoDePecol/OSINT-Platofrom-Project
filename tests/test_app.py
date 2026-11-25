@@ -107,6 +107,27 @@ def test_email_flow_generate_confirm_discard_verify():
     assert "mario.rossi@acme.example" in page and "valida" in page
 
 
+def test_job_page_has_category_filter_and_split_findings():
+    from app.db import connect
+
+    jid = int(_done_job())
+    with connect() as c:
+        for kind, sev in [("exif", "low"), ("username", "low"), ("dns_hosting", "info"), ("spf", "medium")]:
+            c.execute("INSERT INTO job_findings (job_id, source, kind, title, severity) VALUES (?,?,?,?,?)",
+                      (jid, "demo", kind, f"t-{kind}", sev))
+    page = client.get(f"/jobs/{jid}").text
+    # barra filtri con tutte le categorie
+    assert 'id="job-filter"' in page
+    for cat in ("persone", "file", "email", "org"):
+        assert f'data-filter="{cat}"' in page
+    # persone ed email avvolte in blocchi filtrabili
+    assert 'class="job-cat" data-cat="persone"' in page
+    assert 'id="emails" class="job-cat" data-cat="email"' in page
+    # i finding sono divisi: exif/username -> File, dns/spf -> Organizzazione
+    assert 'data-cat="file"' in page and "File e metadati" in page
+    assert 'data-cat="org"' in page and "informazioni sull'organizzazione" in page
+
+
 def test_email_generation_errors():
     jid = _done_job()
     assert client.post(f"/jobs/{jid}/emails", data={"formats": ["flast"]}).status_code == 400

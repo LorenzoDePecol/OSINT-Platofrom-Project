@@ -238,6 +238,7 @@ def _job_context(job) -> dict:
         "findings": jobs.job_findings(job["id"]),
         "severity_label": jobs.SEVERITY_LABEL,
         "finding_kind": jobs.FINDING_KIND,
+        "file_kinds": jobs.FILE_KINDS,
         "job_sources": jobs.job_sources(job["id"]),
         "source_label": {n: s.label for n, s in REGISTRY.items()},
         "active": job["status"] in jobs.ACTIVE,
