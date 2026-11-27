@@ -99,6 +99,72 @@ def test_classify():
     assert classify(554, "policy", False).status == "unverifiable"
 
 
+class GreylistOnceSmtp(FakeSmtp):
+    """Server che greylista (451) la PRIMA volta che vede un indirizzo, poi risponde come un server normale."""
+
+    def __init__(self, accept=(), **kw):
+        super().__init__(accept=accept, **kw)
+        self._seen: set[str] = set()
+
+    def rcpt(self, addr):
+        self.commands.append(("rcpt", addr))
+        if addr.startswith("osint-check-"):
+            return (250, b"ok") if self.catch_all else (550, b"no")
+        if addr not in self._seen:
+            self._seen.add(addr)
+            return 451, b"greylisted, try again later"
+        return (250, b"ok") if addr in self.accept else (550, b"no such user")
+
+
+def test_greylisting_retry_resolves(monkeypatch):
+    # al primo giro 451 (unverifiable), dopo il ritentativo l'esito definitivo: valid / invalid
+    srv = GreylistOnceSmtp(accept={"a@acme.it"})
+    res = smtp_probe("acme.it", ["a@acme.it", "b@acme.it"], smtp_factory=srv, resolve_mx=MX, **NOSLEEP)
+    assert res["a@acme.it"].status == "valid" and res["b@acme.it"].status == "invalid"
+
+
+def test_greylisting_retry_disabled_stays_unverifiable(monkeypatch):
+    monkeypatch.setenv("OSINT_SMTP_RETRY", "0")
+    srv = GreylistOnceSmtp(accept={"a@acme.it"})
+    res = smtp_probe("acme.it", ["a@acme.it"], smtp_factory=srv, resolve_mx=MX, **NOSLEEP)
+    assert res["a@acme.it"].status == "unverifiable" and "greylisting" in res["a@acme.it"].detail
+
+
+def test_mail_from_rejected_fails_over_to_next_mx():
+    class RejectMailThenConnect:
+        """Primo MX: rifiuta MAIL FROM. Secondo MX: funziona e accetta a@acme.it."""
+
+        def __init__(self):
+            self.hosts_tried = []
+
+        def __call__(self, host, port=25, timeout=None, local_hostname=None):
+            self.hosts_tried.append(host)
+            self._host = host
+            return self
+
+        def ehlo_or_helo_if_needed(self):
+            pass
+
+        def mail(self, sender):
+            return (550, b"blocked") if self._host == "mx1.acme.it" else (250, b"ok")
+
+        def rcpt(self, addr):
+            if addr.startswith("osint-check-"):
+                return 550, b"no"
+            return (250, b"ok") if addr == "a@acme.it" else (550, b"no")
+
+        def rset(self):
+            pass
+
+        def quit(self):
+            pass
+
+    srv = RejectMailThenConnect()
+    res = smtp_probe("acme.it", ["a@acme.it"], smtp_factory=srv, resolve_mx=MX, **NOSLEEP)
+    assert res["a@acme.it"].status == "valid"
+    assert srv.hosts_tried == ["mx1.acme.it", "mx2.acme.it"]  # ha provato il secondo MX
+
+
 def test_run_smtp_check_never_leaves_checking():
     from app import companies, emails, jobs
 

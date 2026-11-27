@@ -1,5 +1,5 @@
 <div id="emails-body"
-     {% if checking %}hx-get="/jobs/{{ job.id }}/emails" hx-trigger="every 2s" hx-target="#emails"{% endif %}>
+     {% if checking or grav_checking %}hx-get="/jobs/{{ job.id }}/emails" hx-trigger="every 2s" hx-target="#emails"{% endif %}>
 <h2>Email candidate ({{ emails|length }})</h2>
 {% if msg %}<p class="ok">{{ msg }}</p>{% endif %}
 {% if emails %}
@@ -14,8 +14,10 @@
     {% if reserved %}&middot; <b>dominio riservato (RFC 2606): MX e SMTP sono simulati</b>{% endif %}</p>
 
   <table class="emails">
-    <tr><th>Persona</th><th>Email</th><th>Formato</th><th>Sintassi</th><th>MX</th><th>SMTP</th><th>Stato</th><th></th></tr>
+    <tr><th>Persona</th><th>Email</th><th>Formato</th><th>Sintassi</th><th>MX</th><th>SMTP</th>
+        <th>Gravatar</th><th>Affidabilità</th><th>Stato</th><th></th></tr>
     {% for e in emails %}
+    {% set rel = reliability[e.id] %}
     <tr class="state-{{ e.state }}">
       <td>{{ e.first }} {{ e.last }}</td>
       <td><code>{{ e.address }}</code></td>
@@ -23,6 +25,8 @@
       <td>{{ "ok" if e.syntax_ok else "no" }}</td>
       <td>{{ "-" if e.mx is none else ("ok" if e.mx else "assente") }}</td>
       <td><span class="badge smtp-{{ e.smtp or 'none' }}" title="{{ e.smtp_detail }}">{{ smtp_label[e.smtp] }}</span></td>
+      <td>{% if e.gravatar == -1 %}<span class="muted">...</span>{% elif e.gravatar == 1 %}<span class="badge conf-alta" title="Profilo Gravatar presente: l'indirizzo e' stato usato per registrarsi">presente</span>{% elif e.gravatar == 0 %}<span class="muted" title="Nessun avatar (non prova che l'indirizzo non esista)">assente</span>{% else %}<span class="muted">-</span>{% endif %}</td>
+      <td>{% if rel %}<span class="badge conf-{{ rel.level }}" title="{{ rel.reasons|join(' · ') }}">{{ rel.level }} {{ (rel.confidence * 100)|round|int }}%</span>{% endif %}</td>
       <td>{{ state_label[e.state] }}</td>
       <td class="row">
         {% if e.state != "confirmed" %}<button class="mini" hx-post="/emails/{{ e.id }}/state" hx-vals='{"state": "confirmed"}' hx-target="#emails" title="Conferma">&#10003;</button>{% endif %}
@@ -42,6 +46,16 @@
     <button class="secondary" hx-post="/jobs/{{ job.id }}/emails/verify" hx-target="#emails"
             hx-confirm="Avviare il probe SMTP verso i server di posta di {{ c.domain }}? Usalo solo con autorizzazione."
             {{ "disabled" if checking }}>{{ "Verifica in corso..." if checking else "Verifica SMTP" }}</button>
+  </div>
+
+  <div class="card">
+    <h3>Segnale passivo: Gravatar <span class="badge">opt-in</span></h3>
+    <p class="muted">Per ogni indirizzo (massimo {{ grav_max }}) fa <b>una sola richiesta a Gravatar</b> per vedere se
+      esiste un profilo collegato: un avatar indica che la casella è reale ed è stata usata per registrarsi. È
+      <b>passivo</b> — non contatta i server di {{ c.domain }} e non invia nulla. L'assenza di avatar non prova che
+      l'indirizzo non esista. Il risultato entra nel punteggio di affidabilità.</p>
+    <button class="secondary" hx-post="/jobs/{{ job.id }}/emails/gravatar" hx-target="#emails"
+            {{ "disabled" if grav_checking }}>{{ "Controllo in corso..." if grav_checking else "Controlla su Gravatar" }}</button>
   </div>
   <p>Esporta questo job:
     <a href="/jobs/{{ job.id }}/export.csv">CSV</a> &middot; <a href="/jobs/{{ job.id }}/export.json">JSON</a>

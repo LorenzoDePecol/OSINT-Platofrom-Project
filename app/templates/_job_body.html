@@ -34,7 +34,7 @@
 
   {% if people %}
   {% set domain = c.domain %}
-  {% include "_people.html" %}
+  <div class="job-cat" data-cat="persone">{% include "_people.html" %}</div>
   {% elif not active %}
   <p class="muted">Nessun dipendente trovato.</p>
   {% endif %}

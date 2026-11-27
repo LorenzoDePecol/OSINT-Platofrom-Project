@@ -10,6 +10,7 @@
     container.replaceChildren(node);
     if (window.htmx) window.htmx.process(node);
     if (window.applyPeopleFilter) window.applyPeopleFilter();
+    if (window.applyJobFilter) window.applyJobFilter();
   }
 
   function poll(container, url) {
@@ -76,4 +77,70 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   applyPeopleFilter();
 });
+// ---- filtro per categoria (Persone / File / Email / Organizzazione) -------------------------------------
+// Barra sticky in cima alla pagina del job: mostra solo la categoria scelta, senza scorrere fino in fondo.
+// La barra sta fuori dal contenitore aggiornato in tempo reale, quindi il filtro scelto resta mentre
+// arrivano nuovi risultati (si riapplica a ogni aggiornamento SSE e dopo ogni swap di HTMX).
+let jobFilter = "all";
+
+function countRows(selector) {
+  return [...document.querySelectorAll(selector)].filter((r) => r.querySelector("td")).length;
+}
+
+function jobCounts() {
+  return {
+    persone: countRows('.job-cat[data-cat="persone"] table.people tr'),
+    file: countRows('.job-cat[data-cat="file"] table.findings tr'),
+    org: countRows('.job-cat[data-cat="org"] table.findings tr'),
+    email: countRows('#emails table.emails tr'),
+  };
+}
+
+function applyJobFilter() {
+  const bar = document.getElementById("job-filter");
+  if (!bar) return;
+  const counts = jobCounts();
+  const total = counts.persone + counts.file + counts.org + counts.email;
+  bar.hidden = total === 0;
+
+  // la categoria filtrata non ha piu' contenuti (es. dopo un aggiornamento): torna a "Tutto"
+  if (jobFilter !== "all" && counts[jobFilter] === 0) jobFilter = "all";
+
+  for (const chip of bar.querySelectorAll(".chip")) {
+    const cat = chip.dataset.filter;
+    if (cat !== "all") {
+      chip.hidden = counts[cat] === 0;
+      const n = chip.querySelector(".n");
+      if (n) n.textContent = counts[cat];
+    }
+    chip.setAttribute("aria-pressed", cat === jobFilter ? "true" : "false");
+    chip.classList.toggle("active", cat === jobFilter);
+  }
+
+  for (const block of document.querySelectorAll(".job-cat")) {
+    block.hidden = jobFilter !== "all" && block.dataset.cat !== jobFilter;
+  }
+  // la ricerca tra le persone ha senso solo quando le persone sono visibili (classe separata da `hidden`,
+  // che e' gestito da applyPeopleFilter in base al numero di righe)
+  const searchBox = document.getElementById("people-search-box");
+  if (searchBox) {
+    searchBox.classList.toggle("job-filter-hide", jobFilter !== "all" && jobFilter !== "persone");
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const bar = document.getElementById("job-filter");
+  if (!bar) return;
+  bar.addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    jobFilter = chip.dataset.filter;
+    applyJobFilter();
+  });
+  applyJobFilter();
+});
+// dopo ogni aggiornamento di HTMX (es. tabella email) riapplica il filtro corrente
+document.addEventListener("htmx:afterSettle", () => { if (window.applyJobFilter) applyJobFilter(); });
+window.applyJobFilter = applyJobFilter;
+
 if (typeof module !== "undefined") module.exports = { normalizeText, matchesQuery };

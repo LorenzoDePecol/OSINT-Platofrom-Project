@@ -126,6 +126,7 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("job_people", "department", "TEXT NOT NULL DEFAULT ''"),  # area aziendale dal ruolo (roles.py)
     ("job_people", "seniority", "TEXT NOT NULL DEFAULT ''"),   # livello dal ruolo (roles.py)
     ("job_people", "reasons", "TEXT NOT NULL DEFAULT ''"),     # motivi della confidenza, uno per riga (scoring.py)
+    ("emails", "gravatar", "INTEGER"),  # segnale passivo: NULL = non verificato, -1 = in verifica, 0 = assente, 1 = presente
 )
 _ready: set[str] = set()  # DB gia' inizializzati in questo processo
 

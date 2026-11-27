@@ -238,6 +238,7 @@ def _job_context(job) -> dict:
         "findings": jobs.job_findings(job["id"]),
         "severity_label": jobs.SEVERITY_LABEL,
         "finding_kind": jobs.FINDING_KIND,
+        "file_kinds": jobs.FILE_KINDS,
         "job_sources": jobs.job_sources(job["id"]),
         "source_label": {n: s.label for n, s in REGISTRY.items()},
         "active": job["status"] in jobs.ACTIVE,
@@ -293,6 +294,8 @@ def job_detail(request: Request, job_id: int):
     ctx = _job_context(job)
     ctx.update(emails=emails.job_emails(job_id), msg="", checking=emails.checking(job_id),
                state_label=emails.STATE_LABEL, smtp_label=emails.SMTP_LABEL, smtp_max=emails.smtp_max(),
+               reliability=emails.reliability(job_id), grav_checking=emails.grav_checking(job_id),
+               grav_max=emails.gravatar_max(),
                reserved=validator.is_reserved(ctx["c"]["domain"]))
     return templates.TemplateResponse(request, "job.html", ctx)
 
@@ -369,6 +372,8 @@ def _emails_fragment(request: Request, job, msg: str = "", status_code: int = 20
         "job": job, "c": company, "emails": emails.job_emails(job["id"]), "msg": msg,
         "checking": emails.checking(job["id"]), "state_label": emails.STATE_LABEL,
         "smtp_label": emails.SMTP_LABEL, "smtp_max": emails.smtp_max(),
+        "reliability": emails.reliability(job["id"]), "grav_checking": emails.grav_checking(job["id"]),
+        "grav_max": emails.gravatar_max(),
         "reserved": validator.is_reserved(company["domain"]) if company else False,
     }, status_code=status_code)
 
@@ -425,6 +430,20 @@ def verify_emails(request: Request, job_id: int, background: BackgroundTasks):
     audit.log("smtp_probe", company, f"job {job_id}: {len(ids)} indirizzi")
     background.add_task(emails.run_smtp_check, job_id, ids)
     return _emails_fragment(request, job, f"Verifica SMTP avviata su {len(ids)} indirizzi.")
+
+
+@app.post("/jobs/{job_id}/emails/gravatar", response_class=HTMLResponse)
+def gravatar_emails(request: Request, job_id: int, background: BackgroundTasks):
+    """Segnale passivo Gravatar (opt-in): una richiesta a Gravatar per indirizzo, in background."""
+    job = _job_or_404(job_id)
+    company = companies.get_company(job["company_id"])
+    try:
+        ids = emails.start_gravatar_check(job_id)
+    except emails.EmailError as e:
+        return _error(str(e))
+    audit.log("gravatar_check", company, f"job {job_id}: {len(ids)} indirizzi")
+    background.add_task(emails.run_gravatar_check, job_id, ids)
+    return _emails_fragment(request, job, f"Controllo Gravatar avviato su {len(ids)} indirizzi.")
 
 
 # ---- export (task 8) ---------------------------------------------------------------------------

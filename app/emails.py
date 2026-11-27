@@ -8,8 +8,9 @@ from __future__ import annotations
 import os
 import sqlite3
 
-from . import emailgen, validator
+from . import emailgen, emailscore, validator
 from .db import connect
+from .sources import gravatar
 
 STATES = ("candidate", "confirmed", "discarded")
 STATE_LABEL = {"candidate": "da valutare", "confirmed": "confermata", "discarded": "scartata"}
@@ -124,5 +125,65 @@ def run_smtp_check(job_id: int, ids: list[int], probe=validator.smtp_probe) -> N
 def recover_interrupted() -> int:
     """All'avvio: le verifiche rimaste a meta' dopo un riavvio tornano 'non verificate'."""
     with connect() as c:
-        return c.execute("UPDATE emails SET smtp='', smtp_detail='verifica interrotta da un riavvio'"
-                         " WHERE smtp='checking'").rowcount
+        n = c.execute("UPDATE emails SET smtp='', smtp_detail='verifica interrotta da un riavvio'"
+                      " WHERE smtp='checking'").rowcount
+        n += c.execute("UPDATE emails SET gravatar=NULL WHERE gravatar=-1").rowcount  # check Gravatar interrotto
+        return n
+
+
+# ---- segnale passivo Gravatar (opt-in) ------------------------------------------------------------
+
+def gravatar_max() -> int:
+    return int(os.environ.get("OSINT_GRAVATAR_MAX", "50"))
+
+
+def grav_checking(job_id: int) -> bool:
+    return any(e["gravatar"] == -1 for e in job_emails(job_id))
+
+
+def start_gravatar_check(job_id: int) -> list[int]:
+    """Marca gli indirizzi da controllare su Gravatar (non scartati, sintassi ok, mai verificati); ritorna gli id."""
+    todo = [e for e in job_emails(job_id) if e["state"] != "discarded" and e["syntax_ok"]
+            and e["gravatar"] is None][: gravatar_max()]
+    ids = [e["id"] for e in todo]
+    if not ids:
+        raise EmailError("Nessun indirizzo nuovo da controllare su Gravatar")
+    with connect() as c:
+        c.executemany("UPDATE emails SET gravatar=-1 WHERE id=?", [(i,) for i in ids])
+    return ids
+
+
+def run_gravatar_check(job_id: int, ids: list[int], check=gravatar.exists) -> None:
+    """Interroga Gravatar per gli indirizzi scelti (passivo: nessun contatto coi server dell'azienda)."""
+    rows = [e for e in job_emails(job_id) if e["id"] in set(ids)]
+    with connect() as c:
+        for e in rows:
+            try:
+                hit = check(e["address"])
+            except Exception:  # noqa: BLE001 - nessun indirizzo deve restare 'in verifica'
+                hit = None
+            c.execute("UPDATE emails SET gravatar=? WHERE id=?", (1 if hit else 0, e["id"]))
+
+
+# ---- corroborazione: affidabilita' per indirizzo, da piu' prove indipendenti ----------------------
+
+def reliability(job_id: int) -> dict[int, emailscore.EmailScore]:
+    """{email_id: EmailScore} combinando SMTP, formato dedotto, indirizzi trovati pubblici e Gravatar."""
+    rows = job_emails(job_id)
+    pairs = [(e["first"], e["last"], e["address"]) for e in rows if e["pattern"] == "public"]
+    inferred = emailgen.infer_pattern(pairs)
+    inferred_pattern = inferred.pattern if inferred else None
+    public_addrs = {e["address"].lower() for e in rows if e["pattern"] == "public"}
+    out: dict[int, emailscore.EmailScore] = {}
+    for e in rows:
+        ev = emailscore.EmailEvidence(
+            syntax_ok=bool(e["syntax_ok"]),
+            mx=None if e["mx"] is None else bool(e["mx"]),
+            smtp=e["smtp"],
+            pattern=e["pattern"],
+            inferred_pattern=inferred_pattern,
+            found_public=e["address"].lower() in public_addrs,
+            gravatar=True if e["gravatar"] == 1 else None,
+        )
+        out[e["id"]] = emailscore.score(ev)
+    return out

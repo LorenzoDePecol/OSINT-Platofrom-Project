@@ -36,6 +36,9 @@ FINDING_KIND = {
     "security_txt": "security.txt", "code_secret": "Codice su GitHub", "cloud_bucket": "Storage cloud",
     "breach": "Violazione di dati",
 }
+# Finding che riguardano file/documenti pubblicati (per il filtro della pagina del job: categoria "File").
+# Tutto il resto e' classificato come "Organizzazione".
+FILE_KINDS = frozenset({"exif", "username", "exposed_file", "code_secret"})
 POLL = 0.2  # secondi tra un controllo e l'altro mentre una fonte lavora
 
 
