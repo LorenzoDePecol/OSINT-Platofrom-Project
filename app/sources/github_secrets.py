@@ -9,6 +9,7 @@ circa 10 richieste al minuto: pausa tra le query. Variabile: OSINT_GHSECRETS_MAX
 from __future__ import annotations
 
 import os
+import re
 import time
 from collections.abc import Callable
 
@@ -24,6 +25,12 @@ QUERIES = (
     '"{d}" filename:.env', '"{d}" extension:pem', '"{d}" filename:credentials', '"{d}" filename:wp-config.php',
     '"{d}" password extension:yml', '"{d}" filename:.npmrc',
 )
+
+
+def raw_url(html_url: str) -> str:
+    """https://github.com/o/r/blob/<ref>/<path> -> https://raw.githubusercontent.com/o/r/<ref>/<path>."""
+    m = re.match(r"^https://github\.com/([^/]+/[^/]+)/blob/(.+)$", html_url)
+    return f"https://raw.githubusercontent.com/{m.group(1)}/{m.group(2)}" if m else html_url
 
 
 def severity_for(path: str) -> str:
@@ -79,6 +86,8 @@ class GithubSecretsSource:
                                + "; file non letto: aprirlo per verificare se contiene credenziali.",
                                severity_for(path) if mine else min_sev(severity_for(path)), url=url,
                                repo=repo, path=path, own_repo=mine)
+            target.add_file(raw_url(url), f"{repo}: {path}", "code", severity_for(path) if mine else
+                            min_sev(severity_for(path)))
         target.progress(f"{len(seen)} file segnalati")
         return []
 

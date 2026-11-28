@@ -458,6 +458,7 @@ class DocumentsSource:
             if i:
                 self._sleep(delay)
             target.progress(f"documento {i + 1}/{len(todo)}: {unquote(urlparse(url).path.rsplit('/', 1)[-1])}")
+            target.add_file(url, unquote(urlparse(url).path.rsplit("/", 1)[-1]), "document")
             data = self._download(url, max_bytes)
             if not data:
                 continue
@@ -494,6 +495,7 @@ class DocumentsSource:
                 continue
             self._sleep(delay)
             target.progress(f"immagine {i + 1}/{len(todo)}: {unquote(urlparse(url).path.rsplit('/', 1)[-1])}")
+            target.add_file(url, unquote(urlparse(url).path.rsplit("/", 1)[-1]), "image")
             data = self._download(url, max_bytes)
             if not data:
                 continue

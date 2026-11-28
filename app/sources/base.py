@@ -22,6 +22,15 @@ class Person:
         return f"{self.first} {self.last}".strip()
 
 
+@dataclass(frozen=True)
+class FileRef:
+    """File trovato da una fonte: se ne registra l'indirizzo, il contenuto si scarica solo su richiesta."""
+    url: str
+    title: str = ""
+    category: str = ""
+    severity: str = "info"
+
+
 SEVERITIES = ("high", "medium", "low", "info")  # dalla piu' grave
 
 
@@ -67,12 +76,18 @@ class Target:
     cancelled: Callable[[], bool] = _never
     progress: Callable[[str], None] = _ignore
     findings: list[Finding] = field(default_factory=list)  # riempita dalle fonti con add_finding()
+    files: list[FileRef] = field(default_factory=list)  # riempita dalle fonti con add_file()
 
     def add_finding(self, kind: str, title: str, detail: str = "", severity: str = "info", url: str = "",
                     **data) -> None:
         if severity not in SEVERITIES:
             raise ValueError(f"gravita' sconosciuta: {severity}")
         self.findings.append(Finding(kind, title, detail, severity, url, data))
+
+    def add_file(self, url: str, title: str = "", category: str = "", severity: str = "info") -> None:
+        """Registra un file trovato (solo http/https, una volta per indirizzo, al massimo 300 per fonte)."""
+        if url.startswith(("http://", "https://")) and len(self.files) < 300 and all(f.url != url for f in self.files):
+            self.files.append(FileRef(url[:1000], title[:200], category, severity if severity in SEVERITIES else "info"))
 
     def check_cancel(self) -> None:
         """Da chiamare tra una richiesta e l'altra: interrompe la fonte se il job e' stato annullato."""
