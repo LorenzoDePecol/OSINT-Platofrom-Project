@@ -5,6 +5,8 @@ Euristiche volutamente semplici e prudenti: meglio perdere un nome che inventarn
 from __future__ import annotations
 
 import re
+from functools import lru_cache
+from pathlib import Path
 
 _CREDENTIALS = re.compile(
     r",?\s*\b(ph\.?d\.?|mba|msc|bsc|cissp|ceh|oscp|pmp|dott\.?(ssa)?|ing\.?|prof\.?|dr\.?|mr|ms|avv\.?|"
@@ -88,3 +90,20 @@ def person_key(first: str, last: str) -> tuple[str, ...]:
     from .emailgen import normalize
 
     return tuple(sorted(normalize(t) for t in f"{first} {last}".split() if normalize(t)))
+
+
+@lru_cache(maxsize=1)
+def given_names() -> frozenset[str]:
+    """Nomi di battesimo comuni (app/data/given_names.txt), normalizzati."""
+    from .emailgen import normalize
+
+    text = (Path(__file__).parent / "data" / "given_names.txt").read_text(encoding="utf-8")
+    words = (w for line in text.splitlines() if not line.lstrip().startswith("#") for w in line.split())
+    return frozenset(normalize(w) for w in words if normalize(w))
+
+
+def known_first_name(first: str) -> bool:
+    """True se almeno un token del nome e' un nome di battesimo noto ("Maria Luisa" -> maria)."""
+    from .emailgen import normalize
+
+    return any(normalize(t) in given_names() for t in re.split(r"[\s'\-]+", first) if t)

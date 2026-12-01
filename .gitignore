@@ -5,4 +5,4 @@ __pycache__/
 output/
 *.csv
 .pytest_cache/
-data/
+/data/

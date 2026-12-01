@@ -17,11 +17,11 @@ def test_same_person_rules():
 
 
 def test_confidence_is_calibrated_and_independent_sources_combine():
-    assert combined_confidence([P("a", "b", "dorks", 0.6)]) == 0.8                      # profilo con azienda nel titolo
-    assert combined_confidence([P("a", "b", "dorks", 0.4)]) == 0.62                     # solo nell'anteprima
-    assert combined_confidence([P("a", "b", "dorks", 0.6), P("a", "b", "website", 0.5)]) == 0.94  # 1-0.2*0.28
-    assert combined_confidence([P("a", "b", "dorks", 0.6), P("a", "b", "dorks", 0.4)]) == 0.8   # stessa fonte
-    assert combined_confidence([P("a", "b", "demo", 1.0), P("a", "b", "x", 0.5)]) == 0.97        # tetto
+    assert combined_confidence([P("Anna", "Bianchi", "dorks", 0.6)]) == 0.8                      # profilo con azienda nel titolo
+    assert combined_confidence([P("Anna", "Bianchi", "dorks", 0.4)]) == 0.62                     # solo nell'anteprima
+    assert combined_confidence([P("Anna", "Bianchi", "dorks", 0.6), P("Anna", "Bianchi", "website", 0.5)]) == 0.94  # 1-0.2*0.28
+    assert combined_confidence([P("Anna", "Bianchi", "dorks", 0.6), P("Anna", "Bianchi", "dorks", 0.4)]) == 0.8   # stessa fonte
+    assert combined_confidence([P("Anna", "Bianchi", "demo", 1.0), P("Anna", "Bianchi", "x", 0.5)]) == 0.97        # tetto
 
 
 def test_merge_keeps_best_fields_and_sources():
@@ -54,17 +54,17 @@ def test_one_typo():
 
 def test_same_origin_sources_do_not_inflate_confidence():
     from app import scoring
-    one, _ = scoring.score([P("a", "b", "website", 0.7)])
-    both, reasons = scoring.score([P("a", "b", "website", 0.7), P("a", "b", "wayback", 0.7),
-                                   P("a", "b", "commoncrawl", 0.7)])
+    one, _ = scoring.score([P("Anna", "Bianchi", "website", 0.7)])
+    both, reasons = scoring.score([P("Anna", "Bianchi", "website", 0.7), P("Anna", "Bianchi", "wayback", 0.7),
+                                   P("Anna", "Bianchi", "commoncrawl", 0.7)])
     assert one == 0.88 and both == 0.88          # sito + due archivi dello stesso sito = una sola conferma
     assert any("stessa origine" in r for r in reasons)
-    assert scoring.score([P("a", "b", "dorks", 0.6), P("a", "b", "public_emails", 0.5)])[0] == 0.8
+    assert scoring.score([P("Anna", "Bianchi", "dorks", 0.6), P("Anna", "Bianchi", "public_emails", 0.5)])[0] == 0.8
 
 
 def test_reasons_and_levels():
     from app import scoring
-    conf, reasons = scoring.score([P("a", "b", "dorks", 0.4)])
+    conf, reasons = scoring.score([P("Anna", "Bianchi", "dorks", 0.4)])
     assert conf == 0.62 and "anteprima" in reasons[0] and "62%" in reasons[0]
     assert [scoring.level(x) for x in (0.9, 0.8, 0.6, 0.3)] == ["alta", "alta", "media", "bassa"]
     # una fonte sconosciuta o un valore fuori tabella: nessuna invenzione, si tiene il valore grezzo

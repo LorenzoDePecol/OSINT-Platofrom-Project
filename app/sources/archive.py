@@ -34,7 +34,7 @@ from urllib.parse import urlparse
 
 from . import http
 from .base import Person, SourceError, Target
-from .website import KEYWORDS, extract_people, merge_same_source
+from .website import KEYWORDS, extract_people, keyword_hits, merge_same_source, skip_page
 
 WAYBACK_CDX = "https://web.archive.org/cdx/search/cdx"
 WAYBACK_RAW = "https://web.archive.org/web/{ts}id_/{url}"
@@ -55,8 +55,7 @@ def page_key(url: str) -> str:
 
 
 def path_score(url: str) -> int:
-    path = urlparse(url).path.lower()
-    return sum(k in path for k in KEYWORDS)
+    return 0 if skip_page(url) else keyword_hits(urlparse(url).path)
 
 
 def in_domain(url: str, domain: str) -> bool:

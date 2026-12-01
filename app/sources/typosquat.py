@@ -104,6 +104,11 @@ def real_mx(mx: list[str]) -> list[str]:
     return [h for h in hosts if "." in h and re.fullmatch(r"[a-z0-9.-]+", h)]
 
 
+def provider_default_mx(host: str, domain: str) -> bool:
+    """MX "mx.<dominio>" o "mail.<dominio>": casella predefinita creata dal provider con il dominio."""
+    return host in (f"mx.{domain}", f"mail.{domain}", f"mx1.{domain}", f"mx2.{domain}")
+
+
 def parked(mx: list[str]) -> bool:
     return bool(mx) and all(any(p in h for p in PARKING_MX) for h in mx)
 
@@ -156,15 +161,30 @@ class TyposquatSource:
                 info = fut.result()
                 if info:
                     registered.append((name, tech, info))
+        # varianti con gli stessi name server: registrate insieme dallo stesso soggetto (tipico di chi protegge
+        # il proprio marchio registrando in blocco .net/.org/.info presso il proprio provider)
+        by_ns: dict[frozenset, int] = {}
+        for _, _, info in registered:
+            if info["ns"]:
+                by_ns[frozenset(info["ns"])] = by_ns.get(frozenset(info["ns"]), 0) + 1
         for name, tech, info in registered:
             shared = set(info["mx"]) & set(own["mx"]) or set(info["ns"]) & set(own["ns"])
+            bulk = by_ns.get(frozenset(info["ns"]), 0) >= 2
+            default_mail = bool(info["mx"]) and all(provider_default_mx(h, name) for h in info["mx"])
             if shared:
                 sev, why = "info", "stessi server dell'azienda: probabilmente una registrazione difensiva"
+            elif bulk:
+                sev, why = "low", ("registrato insieme ad altre varianti presso lo stesso provider (stessi name "
+                                   "server): probabile registrazione difensiva in blocco. Da verificare con "
+                                   "l'azienda (whois/RDAP)")
             elif info["mx"] and parked(info["mx"]):
                 sev, why = "medium", ("parcheggiato con inoltro email del registrar: puo' raccogliere email inviate "
                                       "per errore, ed essere acquistato da chiunque")
+            elif default_mail:
+                sev, why = "medium", ("posta predefinita del provider di hosting (mx." + name + "): puo' ricevere "
+                                      "email, ma non c'e' un servizio configurato apposta")
             elif info["mx"]:
-                sev, why = "high", "riceve e puo' inviare email: adatto a phishing"
+                sev, why = "high", "posta configurata su un servizio dedicato: puo' ricevere e inviare email (phishing)"
             elif info["a"]:
                 sev, why = "medium", "sito attivo"
             else:
