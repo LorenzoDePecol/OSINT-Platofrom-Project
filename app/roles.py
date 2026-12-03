@@ -30,6 +30,20 @@ LEVELS: tuple[tuple[str, str], ...] = (
     ("Direttore", r"\b(direttor\w+|director|head|vp|vice president)\b"),
     ("Responsabile", r"\b(responsabile|manager|lead|coordinat\w+|supervisor|capo)\b"),
 )
+# rapporto di studio, non di lavoro (studenti, allievi, diplomati): non sono personale dell'azienda
+STUDENT = re.compile(r"(?i)\b(student\w*|studente|studentessa|studenti|allievo|allieva|alunno|alunna|"
+                     r"corsista|laureand\w*|diplomand\w*|alumn\w*|graduate\w*|diplomato|diplomata|diploma\w*|"
+                     r"formato|formata|frequentat[oaie]|degree)\b")
+# chi insegna o lavora in una scuola: per una scuola sono il personale anche se il testo cita gli studenti
+STAFF_AT_SCHOOL = re.compile(r"(?i)\b(docente|teacher|professor\w*|tutor|formator\w*|trainer|coordinat\w*|"
+                             r"segreteria|direttor\w*|responsabile|lecturer|instructor)\b")
+
+
+def is_student(role: str) -> bool:
+    """Il ruolo descrive uno studente o un ex allievo (e non un docente o tutor)."""
+    return bool(role and STUDENT.search(role) and not STAFF_AT_SCHOOL.search(role))
+
+
 # aree e livelli che rendono una persona un bersaglio privilegiato (per il riepilogo)
 HIGH_VALUE = {"Direzione", "Finanza e amministrazione"}
 

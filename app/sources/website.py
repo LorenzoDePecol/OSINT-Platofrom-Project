@@ -24,13 +24,36 @@ from bs4 import BeautifulSoup
 
 from .. import ner, sitefacts
 from ..engines import USER_AGENT
-from ..names import looks_like_name, looks_like_role, name_from_local_part, person_key
+from ..names import (
+    known_first_name,
+    looks_like_name,
+    looks_like_role,
+    name_from_local_part,
+    person_key,
+)
+from ..roles import is_student
 from . import http
 from .base import Person, SourceError, Target
 
 KEYWORDS = ("team", "chi-siamo", "chisiamo", "chi_siamo", "about", "persone", "people", "staff", "management",
             "leadership", "organigramma", "contatti", "contact", "azienda", "company", "who-we-are",
-            "board", "governance", "founders", "soci", "squadra", "dicono", "struttura", "direzione")
+            "board", "governance", "founders", "soci", "squadra", "struttura", "direzione")
+# "dicono di noi" non c'e' di proposito: testimonianze di clienti e studenti, non personale
+# pagine da non visitare: allegati, feed, archivi per tag/categoria di WordPress (spesso solo commenti spam)
+SKIP_PATH = re.compile(r"(?i)/(attachment|feed|tag|category|wp-json|wp-content|xmlrpc\.php)(/|$)|[?&]attachment_id=")
+# sezioni commenti e risposte: lo spam li riempie di "nomi" inventati
+COMMENT_AREAS = '[id*="comment"], [class*="comment"], #respond, [class*="reply"], [id*="disqus"]'
+
+
+def keyword_hits(text: str) -> int:
+    """Parole chiave presenti come parole intere: "soci" in /chi-siamo/soci/, non in /social-media/."""
+    norm = "-" + "-".join(re.findall(r"[a-z]+", text.lower())) + "-"  # anche /team2/ -> team
+    # chi-siamo e chi_siamo sono la stessa parola chiave: si conta una volta
+    return sum(f"-{k}-" in norm for k in {k.replace("_", "-") for k in KEYWORDS})
+
+
+def skip_page(url: str) -> bool:
+    return bool(SKIP_PATH.search(urlparse(url).path + ("?" + urlparse(url).query if urlparse(url).query else "")))
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _SPLIT = re.compile(r"\s+[-–—|,:]\s+|,\s+")
 MAX_EMAIL_LEN = 254
@@ -49,8 +72,7 @@ def same_site(url: str, base: str, domain: str) -> bool:
 
 
 def _score(url: str, text: str) -> int:
-    hay = f"{urlparse(url).path} {text}".lower()
-    return sum(k in hay for k in KEYWORDS)
+    return 0 if skip_page(url) else keyword_hits(f"{urlparse(url).path} {text}")
 
 
 def candidate_links(html: str, page_url: str, domain: str) -> list[str]:
@@ -111,10 +133,23 @@ def _prop(el, name: str) -> str:
 
 
 def extract_people(html: str, url: str, domain: str) -> list[Person]:
+    """Persone di una pagina. Dati strutturati e mailto sono affidabili; per le regole sul testo libero
+    (nome + ruolo, nome dall'indirizzo email, NER) il nome deve iniziare con un nome di battesimo noto:
+    altrimenti titoli di corsi e professioni ("Sviluppo Software", "Growth Hacker") passano per persone.
+    Studenti e allievi (testimonianze) non sono personale e vengono scartati."""
+    if skip_page(url):
+        return []
     soup = BeautifulSoup(html, "html.parser")
+    for el in soup.select(COMMENT_AREAS):
+        el.decompose()
     out: list[Person] = []
 
-    def add(name: tuple[str, str] | None, role: str = "", email: str = "", confidence: float = 0.5):
+    def add(name: tuple[str, str] | None, role: str = "", email: str = "", confidence: float = 0.5,
+            strict: bool = False):
+        if name and strict and not known_first_name(name[0]):
+            return
+        if name and is_student(role):
+            return
         if name:
             email = email.strip().lower()
             ok_email = email if _EMAIL.fullmatch(email or "-") and _in_domain(email, domain) else ""
@@ -139,19 +174,19 @@ def extract_people(html: str, url: str, domain: str) -> list[Person]:
     for i, line in enumerate(lines):
         parts = _SPLIT.split(line, maxsplit=1)
         if len(parts) == 2 and looks_like_role(parts[1]):
-            add(looks_like_name(parts[0]), parts[1], confidence=0.5)
+            add(looks_like_name(parts[0]), parts[1], confidence=0.5, strict=True)
             continue
         name = looks_like_name(line)
         if name and i + 1 < len(lines) and looks_like_role(lines[i + 1]) and not looks_like_name(lines[i + 1]):
-            add(name, lines[i + 1], confidence=0.5)
+            add(name, lines[i + 1], confidence=0.5, strict=True)
 
     for email in {m.lower() for m in _EMAIL.findall(soup.get_text(" "))} - mail_named:
         if _in_domain(email, domain):
-            add(name_from_local_part(email.partition("@")[0]), confidence=0.3)
+            add(name_from_local_part(email.partition("@")[0]), confidence=0.3, strict=True)
     # NER locale facoltativo (spaCy): nomi dentro frasi libere che le regole non vedono. Stesso filtro severo
     # (looks_like_name) e confidenza piu' bassa; i duplicati si fondono in merge_same_source.
     for text in ner.persons("\n".join(lines)):
-        add(looks_like_name(text), confidence=0.35)
+        add(looks_like_name(text), confidence=0.35, strict=True)
     return out
 
 

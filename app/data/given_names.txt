@@ -1,0 +1,57 @@
+# Nomi di battesimo comuni (minuscolo, senza accenti), usati come segnale di plausibilita' in names.py.
+# Non e' un filtro: un nome assente abbassa solo la confidenza (puo' essere straniero o raro).
+# Italiani
+abele abramo achille ada adele adelina adolfo adriana adriano agata agnese agostino aida alba alberto albina
+alda aldo alessandra alessandro alessia alessio alfio alfonso alfredo alice alida alina alma alvaro amalia amanda
+ambra ambrogio amedeo amelia amerigo amina anastasia andrea angela angelica angelina angelo anita anna annalisa
+annamaria anselmo antonella antonia antonietta antonino antonio arianna arturo assunta attilio aurelio aurora
+barbara bartolomeo battista beatrice benedetta benedetto beniamino benito bernardo bettina bianca biagio bruna
+bruno caio calogero camilla camillo carla carlo carlotta carmela carmelo carmen carolina caterina cecilia celeste
+cesare chiara cinzia ciro claudia claudio clelia clemente clara concetta corrado cosimo costantino costanza cristian
+cristiano cristina dalila damiano daniela daniele dario davide debora delia demetrio denis denise diana diego dino
+domenica domenico donata donatella donato dora edoardo elda elena eleonora elia eliana elio elisa elisabetta
+elvira emanuela emanuele emilia emiliano emilio emma enea enrica enrico enzo ercole erika ermanno ernesto ester
+ettore eugenia eugenio eva ezio fabio fabiola fabrizia fabrizio fausto federica federico felice ferdinando
+fernanda fernando ferruccio filippo filomena fiorella flavia flavio franca francesca francesco franco fulvio
+gabriele gabriella gaetano gaia gemma gennaro gerardo giacomo giada gianfranco gianluca gianluigi gianmarco
+gianna gianni giorgia giorgio giovanna giovanni gioele girolamo gisella giulia giuliana giuliano giulio giuseppe
+giuseppina gloria graziella grazia gregorio guglielmo guido ida ignazio ilaria ilenia ines ingrid irene iris
+isabella isidoro italo ivan ivana ivano jacopo lara laura lavinia lea leandro leda leonardo leone letizia lia
+liliana linda lino livia livio lorena lorenzo loredana luana luca lucia luciana luciano lucio ludovica ludovico
+luigi luigia luisa mafalda manuel manuela manuele mara marcella marcello marco margherita maria mariangela
+marianna mariano marika marina marino mario marisa marta martina massimiliano massimo matilde matteo mattia maurizio
+mauro melissa michela michele miriam mirko monica nadia natale natalia nazareno nicola nicoletta nicolo nina noemi
+norma oreste orlando ornella oscar ottavio pamela paola paolo pasquale patrizia patrizio piera pierluigi piero
+pietro pio raffaela raffaele raffaella renata renato riccardo rita roberta roberto rocco romano romina rosa
+rosalba rosanna rosaria rosario rossana rossella ruggero sabina sabrina salvatore samanta samuele sandra sandro
+sara saverio sebastiano sergio serena severino silvana silvia silvio simona simone sofia stefania stefano susanna
+tania teresa tiziana tiziano tommaso tullio ugo umberto valentina valentino valeria valerio vanessa vasco vera
+veronica vincenzo viola virginia vittoria vittorio walter zaira
+# Varianti e nomi composti frequenti
+niccolo nicolas nicholas gianmaria mariagrazia mariarosa marialuisa mariateresa pierpaolo piergiorgio pierfrancesco
+giampaolo giampiero gianpaolo gianpiero giancarlo gianmario gianvito annachiara mariachiara rosamaria pieranna
+# Diminutivi e forme brevi usati anche come nome
+ale beppe checco fede franco gigi lele lori max nico pino rino sasha simo tony toto
+# Internazionali (inglese, francese, tedesco, spagnolo, portoghese, est Europa, altri frequenti)
+aaron abigail adam adrian adrien agnieszka ahmed aidan aisha alain alan albert alejandro alex alexander alexandra
+alexandre alexis ali alicia alison allison amber amelie amir amy ana anders andre andreas andrei andres andrew
+andy angel ann anne annie anthony antoine anton antonin ashley axel barry ben benjamin bernard beth betty bill
+billy bob bogdan boris brad brandon brenda brian bridget bruce bryan camille carl carlos carol caroline carrie
+catherine charles charlie charlotte chen chloe chris christian christina christine christopher claire clara
+colin connor craig cristina dan daniel danielle david dean deborah denis dennis derek diane dimitri dmitry dominic
+donald donna dorothy douglas dylan ed edward elena eli elias elizabeth ellen emily emma eric erik erin ethan
+eugene evan fatima felix fernando florian frances francis frank franz frederic friedrich gabriel gareth gary
+george georg gerard gerhard gilles giovanni grace greg gregory gunther hannah hans harry heather heinz helen
+helmut henri henry hugo ian igor isaac jack jacob jacques jakob james jamie jan jane janet jason javier jean
+jeff jeffrey jennifer jens jeremy jerome jesse jessica jesus jim jo joan joao joe joel johan johann johannes john
+jon jonas jonathan jordan jorge jose joseph josh joshua juan judith julia julian julie julien jurgen justin
+kai karen karl kate katherine kathleen katie kevin kim klaus kristina kurt kyle lars laurent lauren leah lena leon
+leonard leslie liam lily lisa liz lukas lucas lucy luis luke magdalena manuel marc marcus margaret maria marie
+marina mark markus martin mary matt matthew matthias max maxime maximilian megan melanie michael michel michelle
+miguel mike mikhail milan miriam mohamed mohammed monika nancy natalie nathan nicholas nick nicolas niklas nina
+noah nora oleg oliver olivia omar oscar owen pablo pamela patrick paul paula pavel pedro peter petra philip
+philipp philippe pierre piotr rachel rafael ralf ramon raul rebecca richard rob robert robin roger roman ronald
+rose ruth ryan sabine sam samantha samuel sandra sarah scott sean sebastian sergei sergey sharon simon sofia
+sophie stefan stephanie stephen steve steven susan sven tanja teresa thomas tim timothy tobias todd tom tomas
+tony tyler ursula valentin vanessa victor victoria vincent vladimir walter wei william wolfgang xavier yann
+yuri yusuf zachary zoe
