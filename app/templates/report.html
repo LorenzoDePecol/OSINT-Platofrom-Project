@@ -59,6 +59,11 @@
   </section>
   {% endif %}
 
+  {% if r.excluded_count or r.excluded_people %}
+  <p class="note">Voci escluse dall'analista dopo la verifica (non conteggiate in questo report): informazioni
+    {{ r.excluded_count }}, persone {{ r.excluded_people }}.</p>
+  {% endif %}
+
   <section>
     <h2>Contromisure consigliate</h2>
     {% if r.recommendations %}

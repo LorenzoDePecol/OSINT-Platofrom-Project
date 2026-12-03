@@ -6,7 +6,7 @@
 <section>
   <h2>{{ name }} <span class="badge sev-{{ f.severity }}">{{ severity_label[f.severity] }}</span></h2>
   <p class="muted">Trovato da <b>{{ f.source }}</b>{% if f.category %} &middot; {{ f.category }}{% endif %}</p>
-  <p><code style="word-break:break-all">{{ f.url }}</code></p>
+  <p>{% include "_file_link.html" %}</p>
   <table>
     <tr><th>Stato</th><td>{{ f.status }}{% if f.error %} &middot; <span class="err">{{ f.error }}</span>{% endif %}</td></tr>
     {% if f.status == "downloaded" %}

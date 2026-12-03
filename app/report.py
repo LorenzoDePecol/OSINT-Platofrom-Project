@@ -98,9 +98,13 @@ def build(company_id: int, job_id: int | None = None, include_names: bool = Fals
                                f" WHERE p.job_id IN ({marks})", ids).fetchall()
 
     # persone: una per nome (la piu' recente), aggregate per area e fonte
+    left_out = {person_key(p["first"], p["last"]) for p in people_rows if p["excluded"]}
+    left_out_ids = {p["id"] for p in people_rows if person_key(p["first"], p["last"]) in left_out}
+    email_rows = [e for e in email_rows if e["person_id"] not in left_out_ids]
     people: dict[tuple, dict] = {}
     for p in people_rows:
-        people[person_key(p["first"], p["last"])] = dict(p)
+        if p["id"] not in left_out_ids:
+            people[person_key(p["first"], p["last"])] = dict(p)
     plist = sorted(people.values(), key=lambda p: (p["department"] or "zz", p["last"], p["first"]))
     by_area = Counter(p["department"] or "Ruolo non pubblico" for p in plist)
     by_source = Counter(s for p in plist for s in p["source"].split(",") if s)
@@ -108,8 +112,21 @@ def build(company_id: int, job_id: int | None = None, include_names: bool = Fals
 
     # informazioni: una per (tipo, titolo), la piu' recente
     findings: dict[tuple, dict] = {}
+    excluded = {(f["kind"], f["title"]) for f in finding_rows if f["excluded"]}
     for f in finding_rows:
+        if (f["kind"], f["title"]) in excluded:
+            continue
         findings[(f["kind"], f["title"])] = {**dict(f), "data": json.loads(f["data"] or "{}")}
+    if left_out:  # il riepilogo dei ruoli va rifatto senza le persone escluse
+        stale = [k for k in findings if k[0] == "roles"]
+        for k in stale:
+            del findings[k]
+        summary = roles.exposure_summary([p["role"] for p in plist]) if stale else None
+        if summary:
+            severity, detail, counts = summary
+            title = f"{sum(counts.values())} persone con ruolo pubblico"
+            findings[("roles", title)] = {"kind": "roles", "title": title, "detail": detail, "severity": severity,
+                                          "url": "", "data": {"per_area": counts}}
     flist = sorted(findings.values(), key=lambda f: (SEVERITY_RANK.get(f["severity"], 3), f["kind"], f["title"]))
     sections = []
     for title, kinds in SECTIONS:
@@ -147,4 +164,5 @@ def build(company_id: int, job_id: int | None = None, include_names: bool = Fals
         "by_area": by_area.most_common(), "by_source": by_source.most_common(),
         "emails": emails, "include_names": include_names, "people": plist if include_names else [],
         "severity_counts": Counter(f["severity"] for f in flist),
+        "excluded_count": len(excluded), "excluded_people": len(left_out),
     }

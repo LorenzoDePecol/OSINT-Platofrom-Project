@@ -23,10 +23,14 @@ _FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 
 def _people(where: str, args: tuple, include_discarded: bool) -> list[dict]:
-    """Persone (con le loro email) dei job che soddisfano `where` (condizione sulla tabella jobs)."""
+    """Persone (con le loro email) dei job che soddisfano `where` (condizione sulla tabella jobs).
+
+    `include_discarded` riporta anche le email scartate e le persone escluse dall'analista.
+    """
+    keep = "" if include_discarded else " AND p.excluded = 0"
     with connect() as c:
         people = c.execute(
-            f"SELECT p.*, j.id AS job FROM job_people p JOIN jobs j ON j.id = p.job_id WHERE j.{where}"
+            f"SELECT p.*, j.id AS job FROM job_people p JOIN jobs j ON j.id = p.job_id WHERE j.{where}{keep}"
             " ORDER BY j.id, p.last, p.first", args).fetchall()
         states = ("candidate", "confirmed", "discarded") if include_discarded else ("candidate", "confirmed")
         mails = c.execute(
@@ -55,11 +59,12 @@ def company_data(company_id: int, include_discarded: bool = False) -> list[dict]
     return _people("company_id = ?", (company_id,), include_discarded)
 
 
-def findings_data(where: str, args: tuple) -> list[dict]:
-    """Informazioni sull'organizzazione (non persone) dei job selezionati."""
+def findings_data(where: str, args: tuple, include_excluded: bool = False) -> list[dict]:
+    """Informazioni sull'organizzazione (non persone) dei job selezionati, senza quelle escluse dal report."""
+    keep = "" if include_excluded else " AND f.excluded = 0"
     with connect() as c:
         rows = c.execute(
-            f"SELECT f.*, j.id AS job FROM job_findings f JOIN jobs j ON j.id = f.job_id WHERE j.{where}"
+            f"SELECT f.*, j.id AS job FROM job_findings f JOIN jobs j ON j.id = f.job_id WHERE j.{where}{keep}"
             " ORDER BY f.job_id, f.id", args).fetchall()
     return [{"job": r["job"], "source": r["source"], "kind": r["kind"], "severity": r["severity"],
              "title": r["title"], "detail": r["detail"], "url": r["url"], "data": json.loads(r["data"] or "{}")}

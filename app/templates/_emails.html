@@ -18,7 +18,8 @@
         <th>Gravatar</th><th>Affidabilità</th><th>Stato</th><th></th></tr>
     {% for e in emails %}
     {% set rel = reliability[e.id] %}
-    <tr class="state-{{ e.state }}">
+    <tr class="state-{{ 'discarded' if e.person_excluded else e.state }}"
+        {% if rel %}data-level="{{ {'alta': 'high', 'media': 'medium', 'bassa': 'low'}[rel.level] }}"{% endif %}>
       <td>{{ e.first }} {{ e.last }}</td>
       <td><code>{{ e.address }}</code></td>
       <td>{{ "pubblica" if e.pattern == "public" else e.pattern }}</td>
@@ -27,12 +28,12 @@
       <td><span class="badge smtp-{{ e.smtp or 'none' }}" title="{{ e.smtp_detail }}">{{ smtp_label[e.smtp] }}</span></td>
       <td>{% if e.gravatar == -1 %}<span class="muted">...</span>{% elif e.gravatar == 1 %}<span class="badge conf-alta" title="Profilo Gravatar presente: l'indirizzo e' stato usato per registrarsi">presente</span>{% elif e.gravatar == 0 %}<span class="muted" title="Nessun avatar (non prova che l'indirizzo non esista)">assente</span>{% else %}<span class="muted">-</span>{% endif %}</td>
       <td>{% if rel %}<span class="badge conf-{{ rel.level }}" title="{{ rel.reasons|join(' · ') }}">{{ rel.level }} {{ (rel.confidence * 100)|round|int }}%</span>{% endif %}</td>
-      <td>{{ state_label[e.state] }}</td>
-      <td class="row">
+      <td>{{ "persona esclusa" if e.person_excluded else state_label[e.state] }}</td>
+      <td class="row">{% if not e.person_excluded %}
         {% if e.state != "confirmed" %}<button class="mini" hx-post="/emails/{{ e.id }}/state" hx-vals='{"state": "confirmed"}' hx-target="#emails" title="Conferma">&#10003;</button>{% endif %}
         {% if e.state != "discarded" %}<button class="mini danger" hx-post="/emails/{{ e.id }}/state" hx-vals='{"state": "discarded"}' hx-target="#emails" title="Scarta">&#10007;</button>{% endif %}
         {% if e.state != "candidate" %}<button class="mini secondary" hx-post="/emails/{{ e.id }}/state" hx-vals='{"state": "candidate"}' hx-target="#emails" title="Ripristina">&#8634;</button>{% endif %}
-      </td>
+      {% endif %}</td>
     </tr>
     {% endfor %}
   </table></div>

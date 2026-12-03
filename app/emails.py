@@ -35,7 +35,7 @@ def generate_for_job(job_id: int, person_ids: list[int], formats: list[str], che
         if job is None:
             raise EmailError("Job non trovato")
         marks = ",".join("?" * len(person_ids)) or "NULL"
-        people = c.execute(f"SELECT * FROM job_people WHERE job_id=? AND id IN ({marks})",
+        people = c.execute(f"SELECT * FROM job_people WHERE job_id=? AND excluded=0 AND id IN ({marks})",
                            (job_id, *person_ids)).fetchall()
     if not people:
         raise EmailError("Seleziona almeno una persona")
@@ -65,7 +65,7 @@ def generate_for_job(job_id: int, person_ids: list[int], formats: list[str], che
 def job_emails(job_id: int) -> list[sqlite3.Row]:
     with connect() as c:
         return c.execute(
-            "SELECT e.*, p.first, p.last, p.role, p.job_id FROM emails e JOIN job_people p ON p.id = e.person_id"
+            "SELECT e.*, p.first, p.last, p.role, p.job_id, p.excluded AS person_excluded FROM emails e JOIN job_people p ON p.id = e.person_id"
             " WHERE p.job_id=? ORDER BY p.last, p.first, e.pattern != 'public', e.address", (job_id,)).fetchall()
 
 
@@ -93,7 +93,7 @@ def smtp_max() -> int:
 def start_smtp_check(job_id: int) -> list[int]:
     """Marca come 'in verifica' le email da controllare (non scartate, sintassi ok); ritorna gli id."""
     todo = [e for e in job_emails(job_id) if e["state"] != "discarded" and e["syntax_ok"]
-            and e["smtp"] != "checking"][: smtp_max()]
+            and not e["person_excluded"] and e["smtp"] != "checking"][: smtp_max()]
     ids = [e["id"] for e in todo]
     if not ids:
         raise EmailError("Nessuna email da verificare")
@@ -144,7 +144,7 @@ def grav_checking(job_id: int) -> bool:
 def start_gravatar_check(job_id: int) -> list[int]:
     """Marca gli indirizzi da controllare su Gravatar (non scartati, sintassi ok, mai verificati); ritorna gli id."""
     todo = [e for e in job_emails(job_id) if e["state"] != "discarded" and e["syntax_ok"]
-            and e["gravatar"] is None][: gravatar_max()]
+            and not e["person_excluded"] and e["gravatar"] is None][: gravatar_max()]
     ids = [e["id"] for e in todo]
     if not ids:
         raise EmailError("Nessun indirizzo nuovo da controllare su Gravatar")

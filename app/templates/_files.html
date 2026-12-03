@@ -3,6 +3,8 @@
 <p class="muted">Le ricerche registrano solo l'<b>indirizzo</b> dei file: niente viene scaricato da solo. Scaricare un
   file contatta quel server (la richiesta compare nei suoi log) e puo' portare sul PC dati riservati o contenuti
   dannosi: l'app non apre ne' esegue mai i file, li mostra come testo e li salva con nome e posizione scelti da lei.
+  Cliccando un <b>indirizzo</b> il file si apre invece nel browser, direttamente dal suo server (anche questa visita
+  compare nei suoi log); alcuni tipi vengono scaricati dal browser.
   Un file scaricato contiene dati personali e va conservato solo per la durata dell'incarico (viene cancellato col job).</p>
 {% if file_msg %}<p class="ok" role="status">{{ file_msg }}</p>{% endif %}
 <form hx-post="/jobs/{{ job.id }}/files/fetch" hx-target="#files" hx-swap="outerHTML"
@@ -11,11 +13,11 @@
   <table class="findings">
     <tr><th></th><th>Gravit&agrave;</th><th>Tipo</th><th>File</th><th>Stato</th><th></th></tr>
     {% for f in files %}
-    <tr>
+    <tr data-level="{{ f.severity if f.severity in ('high', 'medium') else 'low' }}" {% if diff and f.id in diff.files %}data-new="1"{% endif %}>
       <td>{% if f.status != "downloaded" %}<input type="checkbox" name="file_ids" value="{{ f.id }}" aria-label="Seleziona il file {{ f.id }}">{% endif %}</td>
       <td><span class="badge sev-{{ f.severity }}">{{ severity_label[f.severity] }}</span></td>
       <td>{{ f.category or f.source }}</td>
-      <td><b>{{ f.title or f.url }}</b><br><code class="muted" style="word-break:break-all">{{ f.url }}</code></td>
+      <td><b>{{ f.title or f.url }}</b>{% if diff and f.id in diff.files %} <span class="badge new">nuovo</span>{% endif %}<br>{% include "_file_link.html" %}</td>
       <td class="muted">
         {% if f.status == "downloaded" %}scaricato &middot; {{ ((f.size or 0) / 1024)|round(1) }} KB &middot; {{ f.kind }}<br><code>{{ f.sha256[:16] }}&hellip;</code>
         {% elif f.status == "failed" %}<span class="err">{{ f.error }}</span>

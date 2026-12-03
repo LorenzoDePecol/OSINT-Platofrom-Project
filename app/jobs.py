@@ -21,6 +21,7 @@ from dataclasses import replace
 
 from . import companies, dedupe, emailgen, roles, sourcesets
 from .db import connect
+from .names import person_key
 from .sources import REGISTRY, Cancelled, Person, Target
 
 ACTIVE = ("pending", "running")
@@ -290,10 +291,40 @@ def _cancel(job_id: int, errors: list[str], found: int) -> None:
     _finish(job_id, "cancelled", "; ".join(errors), found)
 
 
+_SAME_COMPANY = "SELECT id FROM jobs WHERE company_id = (SELECT company_id FROM jobs WHERE id=?)"
+
+
+def _excluded_people(c: sqlite3.Connection, job_id: int) -> dict:
+    """{chiave persona: motivo} delle persone escluse in una ricerca della stessa azienda di `job_id`."""
+    rows = c.execute(f"SELECT first, last, excluded_reason FROM job_people WHERE excluded=1"
+                     f" AND job_id IN ({_SAME_COMPANY})", (job_id,)).fetchall()
+    return {person_key(r["first"], r["last"]): r["excluded_reason"] for r in rows}
+
+
+def get_person(person_id: int) -> sqlite3.Row | None:
+    with connect() as c:
+        return c.execute("SELECT * FROM job_people WHERE id=?", (person_id,)).fetchone()
+
+
+def set_person_excluded(person_id: int, excluded: bool, reason: str = "") -> None:
+    """Esclude (o riammette) una persona in tutte le ricerche della stessa azienda."""
+    person = get_person(person_id)
+    if person is None:
+        return
+    key = person_key(person["first"], person["last"])
+    reason = reason.strip()[:200] if excluded else ""
+    with connect() as c:
+        rows = c.execute(f"SELECT id, first, last FROM job_people WHERE job_id IN ({_SAME_COMPANY})",
+                         (person["job_id"],)).fetchall()
+        c.executemany("UPDATE job_people SET excluded=?, excluded_reason=? WHERE id=?",
+                      [(int(excluded), reason, r["id"]) for r in rows if person_key(r["first"], r["last"]) == key])
+
+
 def _store_people(job_id: int, raw: list[Person]) -> int:
     """Sostituisce le persone del job con la versione deduplicata di `raw`; ritorna quante sono."""
     merged = dedupe.merge(raw)
     with connect() as c:
+        excluded = _excluded_people(c, job_id)  # letto prima di sostituire le righe di questo job
         c.execute("DELETE FROM job_people WHERE job_id=?", (job_id,))
         c.executemany(
             "INSERT INTO job_people (job_id, first, last, role, source, url, confidence, email, department, seniority,"
@@ -301,6 +332,11 @@ def _store_people(job_id: int, raw: list[Person]) -> int:
             [(job_id, p.first, p.last, p.role, p.source, p.url, p.confidence, p.email, *roles.classify(p.role),
               "\n".join(p.reasons))
              for p in merged])
+        # una persona gia' esclusa dall'analista resta esclusa quando una ricerca la ritrova
+        for row in c.execute("SELECT id, first, last FROM job_people WHERE job_id=?", (job_id,)).fetchall():
+            key = person_key(row["first"], row["last"])
+            if key in excluded:
+                c.execute("UPDATE job_people SET excluded=1, excluded_reason=? WHERE id=?", (excluded[key], row["id"]))
         c.execute("UPDATE jobs SET found=? WHERE id=?", (len(merged), job_id))
     return len(merged)
 
@@ -317,6 +353,28 @@ def _store_findings(job_id: int, source: str, findings: list) -> None:
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             [(job_id, source, f.kind, f.title[:300], f.detail[:2000], f.severity, f.url[:500],
               json.dumps(f.data, ensure_ascii=False, default=str)[:20000]) for f in findings])
+        # un'informazione gia' esclusa dal report resta esclusa quando una nuova ricerca la ritrova
+        match = (" FROM job_findings o JOIN jobs oj ON oj.id = o.job_id"
+                 " WHERE o.excluded=1 AND o.kind = job_findings.kind AND o.title = job_findings.title"
+                 " AND oj.company_id = (SELECT company_id FROM jobs WHERE id=?)")
+        c.execute(f"UPDATE job_findings SET excluded=1, excluded_reason=COALESCE((SELECT o.excluded_reason{match}"
+                  f" LIMIT 1), '') WHERE job_id=? AND EXISTS (SELECT 1{match})", (job_id, job_id, job_id))
+
+
+def get_finding(finding_id: int) -> sqlite3.Row | None:
+    with connect() as c:
+        return c.execute("SELECT * FROM job_findings WHERE id=?", (finding_id,)).fetchone()
+
+
+def set_finding_excluded(finding_id: int, excluded: bool, reason: str = "") -> None:
+    """Esclude (o riammette) un'informazione dal report, in tutte le ricerche della stessa azienda."""
+    reason = reason.strip()[:200] if excluded else ""
+    with connect() as c:
+        c.execute(
+            "UPDATE job_findings SET excluded=?, excluded_reason=? WHERE (kind, title) ="
+            " (SELECT kind, title FROM job_findings WHERE id=?) AND job_id IN"
+            " (SELECT id FROM jobs WHERE company_id = (SELECT j.company_id FROM job_findings f"
+            " JOIN jobs j ON j.id = f.job_id WHERE f.id=?))", (int(excluded), reason, finding_id, finding_id))
 
 
 def _store_files(job_id: int, source: str, files: list) -> None:

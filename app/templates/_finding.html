@@ -1,0 +1,18 @@
+{# una informazione della ricerca; `f` = riga di job_findings #}
+<article class="card finding {{ 'excluded' if f.excluded }}"
+         data-level="{{ f.severity if f.severity in ('high', 'medium') else 'low' }}"
+         data-search="{{ severity_label[f.severity] }} {{ finding_kind.get(f.kind, f.kind) }} {{ f.title }} {{ f.detail }} {{ f.excluded_reason }}"
+         {% if diff and f.id in diff.findings %}data-new="1"{% endif %}>
+  <div class="row"><span class="badge sev-{{ f.severity }}">{{ severity_label[f.severity] }}</span>
+    <span class="muted">{{ finding_kind.get(f.kind, f.kind) }}</span>
+    {% if diff and f.id in diff.findings %}<span class="badge new">nuova</span>{% endif %}
+    {% if f.excluded %}<span class="badge">fuori dal report</span>{% endif %}
+    <button type="button" class="mini secondary" hx-post="/findings/{{ f.id }}/exclude" hx-target="closest article"
+            hx-swap="outerHTML" hx-vals='{"excluded": "{{ 0 if f.excluded else 1 }}"}'
+            {% if not f.excluded %}hx-prompt="Perché la escludi dal report? (facoltativo)"{% endif %}>
+      {{ "Rimetti nel report" if f.excluded else "Escludi dal report" }}</button></div>
+  <h4>{% if f.url %}<a href="{{ f.url }}" target="_blank" rel="noopener noreferrer">{{ f.title }}</a>{% else %}{{ f.title }}{% endif %}</h4>
+  {% if f.excluded and f.excluded_reason %}<p><strong>Motivo dell'esclusione:</strong> {{ f.excluded_reason }}</p>{% endif %}
+  {% if f.detail %}<p class="muted">{{ f.detail }}</p>{% endif %}
+  {% if f.severity != "info" and advice.get(f.kind) %}<p><strong>Cosa fare:</strong> {{ advice[f.kind] }}</p>{% endif %}
+</article>

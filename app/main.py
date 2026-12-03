@@ -4,7 +4,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from html import escape
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
 from fastapi import BackgroundTasks, FastAPI, Form, HTTPException, Request
 from fastapi.responses import (
@@ -21,6 +21,7 @@ from . import (
     apikeys,
     audit,
     companies,
+    compare,
     emailgen,
     emails,
     engines,
@@ -305,11 +306,25 @@ def _job_or_404(job_id: int):
     return j
 
 
-def _job_context(job) -> dict:
+def _compare_param(request: Request) -> int | None:
+    """Ricerca scelta per il confronto, letta dalla pagina aperta (anche per i frammenti richiesti da htmx)."""
+    url = request.headers.get("HX-Current-URL") or str(request.url)
+    value = parse_qs(urlparse(url).query).get("compare", [""])[0]
+    return int(value) if value.isdigit() else None
+
+
+def _reason(request: Request) -> str:
+    """Motivo scritto nella finestra di htmx (hx-prompt)."""
+    value = request.headers.get("HX-Prompt", "")
+    return unquote(value) if request.headers.get("HX-Prompt-URI-AutoEncoded") == "true" else value
+
+
+def _job_context(job, compare_with: int | None = None) -> dict:
     company = companies.get_company(job["company_id"])
     return {
         "job": job,
         "c": company,
+        "diff": None if job["status"] in jobs.ACTIVE else compare.build(job, compare_with),
         "default_formats": [company["email_pattern"]] if company and company["email_pattern"] else
                            list(emailgen.PATTERNS)[:2],
         "people": jobs.job_people(job["id"]),
@@ -373,7 +388,7 @@ def delete_source_preset(preset_name: str = Form(...)):
 @app.get("/jobs/{job_id}", response_class=HTMLResponse)
 def job_detail(request: Request, job_id: int, view: str = ""):
     job = _job_or_404(job_id)
-    ctx = _job_context(job)
+    ctx = _job_context(job, _compare_param(request))
     view = view if view in VIEW_SECTION else ""
     ctx.update(view=view, section=VIEW_SECTION.get(view, "searches"), all_jobs=overview.all_jobs())
     ctx.update(emails=emails.job_emails(job_id), msg="", checking=emails.checking(job_id),
@@ -418,6 +433,39 @@ async def job_events(request: Request, job_id: int):
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
+# ---- informazioni e persone escluse dal report -------------------------------------------------
+
+@app.post("/findings/{finding_id}/exclude", response_class=HTMLResponse)
+def exclude_finding(request: Request, finding_id: int, excluded: bool = Form(...)):
+    f = jobs.get_finding(finding_id)
+    if f is None:
+        raise HTTPException(404, "Informazione non trovata")
+    jobs.set_finding_excluded(finding_id, excluded, _reason(request))
+    job = _job_or_404(f["job_id"])
+    # nel registro solo il tipo: titolo, dettaglio e motivo possono contenere dati personali
+    audit.log("finding_excluded" if excluded else "finding_included", companies.get_company(job["company_id"]),
+              f"job {job['id']}, tipo {f['kind']}")
+    ctx = _job_context(job, _compare_param(request))
+    ctx["f"] = jobs.get_finding(finding_id)
+    return templates.TemplateResponse(request, "_finding.html", ctx)
+
+
+@app.post("/people/{person_id}/exclude", response_class=HTMLResponse)
+def exclude_person(request: Request, person_id: int, excluded: bool = Form(...)):
+    person = jobs.get_person(person_id)
+    if person is None:
+        raise HTTPException(404, "Persona non trovata")
+    job = _job_or_404(person["job_id"])
+    if job["status"] in jobs.ACTIVE:
+        return _error("Attendi la fine della ricerca", 409)
+    jobs.set_person_excluded(person_id, excluded, _reason(request))
+    audit.log("person_excluded" if excluded else "person_included", companies.get_company(job["company_id"]),
+              f"job {job['id']}")
+    ctx = _job_context(job, _compare_param(request))
+    ctx["p"] = jobs.get_person(person_id)
+    return templates.TemplateResponse(request, "_person_row.html", ctx)
+
+
 # ---- file trovati: scarico su richiesta e anteprima sicura ------------------------------------------------
 
 def _file_or_404(file_id: int):
@@ -429,7 +477,7 @@ def _file_or_404(file_id: int):
 
 def _files_fragment(request: Request, job_id: int, msg: str = "") -> HTMLResponse:
     job = _job_or_404(job_id)
-    ctx = _job_context(job)
+    ctx = _job_context(job, _compare_param(request))
     ctx["file_msg"] = msg
     return templates.TemplateResponse(request, "_files.html", ctx)
 
@@ -644,7 +692,7 @@ def export_job(job_id: int, fmt: str, all: bool = False):  # ?all=1 include le e
     c = companies.get_company(_job_or_404(job_id)["company_id"])
     people = export.job_data(job_id, include_discarded=all)
     return _export(dict(c), people, fmt, f"osint-{c['domain']}-job{job_id}", f"job {job_id}",
-                   export.findings_data("id = ?", (job_id,)), export.files_data("id = ?", (job_id,)))
+                   export.findings_data("id = ?", (job_id,), all), export.files_data("id = ?", (job_id,)))
 
 
 def _report(request: Request, company_id: int, job_id: int | None, nomi: bool) -> HTMLResponse:
@@ -671,7 +719,7 @@ def export_company(company_id: int, fmt: str, all: bool = False):
     c = _company_or_404(company_id)
     people = export.company_data(company_id, include_discarded=all)
     return _export(dict(c), people, fmt, f"osint-{c['domain']}", "profilo completo",
-                   export.findings_data("company_id = ?", (company_id,)),
+                   export.findings_data("company_id = ?", (company_id,), all),
                    export.files_data("company_id = ?", (company_id,)))
 
 
