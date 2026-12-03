@@ -176,3 +176,14 @@ def test_links_to_report_from_company_and_job_pages():
 def test_ner_disabled_returns_nothing(monkeypatch):
     monkeypatch.setenv("OSINT_NER", "0")
     assert ner.persons("Il nostro CTO Mario Rossi guida il team.") == []
+
+
+def test_report_uses_the_app_layout_and_print_styles():
+    cid, _ = make_job([Finding("spf", "SPF assente", "nessun record", "high"),
+                       Finding("dmarc", "DMARC p=none", "", "medium")])
+    page = client.get(f"/companies/{cid}/report").text
+    assert 'class="sidebar"' in page and 'href="/reports" aria-current="page"' in page  # menu' della GUI
+    assert 'class="report-risk risk-Alto"' in page and ">Alta</span>" in page and ">Media</span>" in page
+    assert page.count('class="row noprint"') == 1  # pulsanti nascosti in stampa
+    css = client.get("/static/style.css").text
+    assert ".report-risk.risk-Alto" in css and "@page{size:A4" in css and ".noprint{display:none" in css

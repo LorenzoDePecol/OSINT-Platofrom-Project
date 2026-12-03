@@ -20,7 +20,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from .names import known_first_name
+
 MAX_CONFIDENCE = 0.97
+EVIDENCE = "Indizio: "  # prefisso dei motivi forniti dalle fonti (Person.reasons), riportati nel punteggio finale
+UNKNOWN_NAME_FACTOR = 0.7
 HIGH, MEDIUM = 0.8, 0.55
 TOLERANCE = 0.06  # distanza massima tra il valore grezzo e la riga della tabella
 
@@ -33,7 +37,11 @@ FAMILIES = {
 # fonte -> [(valore grezzo, valore calibrato, motivo)]
 CALIBRATION: dict[str, list[tuple[float, float, str]]] = {
     "dorks": [(0.6, 0.80, "profilo professionale indicizzato con l'azienda nel titolo"),
-              (0.4, 0.62, "profilo professionale indicizzato che cita l'azienda solo nell'anteprima")],
+              (0.4, 0.62, "profilo professionale indicizzato che cita l'azienda solo nell'anteprima"),
+              (0.27, 0.45, "profilo con l'azienda nel titolo, ma con un indizio contrario"),
+              (0.22, 0.35, "profilo che cita l'azienda solo nell'anteprima, con un indizio contrario"),
+              (0.15, 0.25, "profilo con l'azienda nel titolo, ma con piu' indizi contrari"),
+              (0.12, 0.18, "profilo che cita l'azienda solo nell'anteprima, con piu' indizi contrari")],
     "website": [(0.7, 0.88, "nome e ruolo nella pagina team del sito aziendale"),
                 (0.5, 0.72, "nome e ruolo sul sito aziendale"),
                 (0.35, 0.45, "nome riconosciuto nel testo del sito aziendale"),
@@ -77,6 +85,7 @@ def score(people: Iterable) -> tuple[float, list[str]]:
 
     Ogni elemento ha `source` (anche piu' fonti separate da virgola) e `confidence` grezza.
     """
+    people = list(people)  # puo' essere un generatore: serve scorrerlo piu' volte
     best: dict[str, tuple[float, str, str]] = {}  # famiglia -> (probabilita', motivo, fonte)
     members: dict[str, set[str]] = {}
     for p in people:
@@ -92,9 +101,16 @@ def score(people: Iterable) -> tuple[float, list[str]]:
         miss *= 1.0 - cal
         reasons.append(f"{src}: {why} ({round(cal * 100)}%)")
     conf = round(min(MAX_CONFIDENCE, 1.0 - miss), 2) if best else 0.0
+    # indizi della fonte (es. dork: "persona all'estero", "ex dipendente"): gia' scontati nel punteggio grezzo
+    evidence = list(dict.fromkeys(r for p in people for r in getattr(p, "reasons", ()) if r.startswith(EVIDENCE)))
+    firsts = [getattr(p, "first", "") for p in people if getattr(p, "first", "")]
+    if firsts and not any(known_first_name(f) for f in firsts):
+        conf = round(conf * UNKNOWN_NAME_FACTOR, 2)
+        evidence.append(f"{EVIDENCE}nome di battesimo non riconosciuto ({firsts[0]}): potrebbe non essere una "
+                        f"persona reale, o essere un nome straniero o raro (x{UNKNOWN_NAME_FACTOR})")
     if len(best) > 1:
         reasons.append(f"Confermato da {len(best)} fonti indipendenti: {', '.join(sorted(best))}")
     same_origin = [sorted(m) for m in members.values() if len(m) > 1]
     for group in same_origin:
         reasons.append(f"{', '.join(group)} leggono la stessa origine: contano come una sola conferma")
-    return conf, reasons
+    return conf, reasons + evidence

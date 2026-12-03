@@ -33,7 +33,7 @@ def test_job_page_has_search_box_outside_the_live_container(monkeypatch):
     box_at, live_at = page.index('id="people-search-box"'), page.index('id="job-body"')
     assert box_at < live_at  # fuori dal contenitore che viene sostituito dagli eventi del server
     assert 'class="people"' in page and "Mario" in page
-    assert "osint-static-v8" in client.get("/sw.js").text  # la cache dei file statici viene rinnovata
+    assert "osint-static-v9" in client.get("/sw.js").text  # la cache dei file statici viene rinnovata
 
 
 def test_select_all_only_touches_visible_rows():

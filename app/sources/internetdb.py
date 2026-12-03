@@ -31,6 +31,28 @@ RISKY_PORTS = {
 _RANK = {"high": 0, "medium": 1, "low": 2, "info": 3}
 
 
+# porte che Cloudflare tiene aperte su tutti i suoi IP: chi le vede sta guardando Cloudflare, non l'azienda
+CLOUDFLARE_PORTS = {2052, 2053, 2082, 2083, 2086, 2087, 2095, 2096, 8880}
+THIRD_PARTY_NAMES = ("google.com", "googlemail.com", ".goog", "googleusercontent.com", "cloudflare",
+                     "amazonaws.com", "cloudfront.net", "azure", "outlook.com", "akamai", "fastly", "office365")
+
+
+def third_party(info: dict) -> str:
+    """Nome del fornitore se l'IP e' infrastruttura condivisa (CDN, posta di grandi provider), altrimenti ''."""
+    names = " ".join(info.get("hostnames") or []).lower()
+    tags = {t.lower() for t in info.get("tags") or []}
+    ports = {p for p in info.get("ports") or [] if isinstance(p, int)}
+    if CLOUDFLARE_PORTS <= ports or "cloudflare" in names:
+        return "Cloudflare"
+    if any(n in names for n in ("google.com", "googlemail.com", ".goog", "googleusercontent.com")):
+        return "Google"
+    if "outlook.com" in names or "office365" in names:
+        return "Microsoft"
+    if "cdn" in tags or any(n in names for n in THIRD_PARTY_NAMES):
+        return "CDN o cloud provider"
+    return ""
+
+
 def public_ips(addresses: list[str]) -> list[str]:
     out = []
     for a in addresses:
@@ -90,6 +112,7 @@ class InternetDbSource:
             target.add_finding("open_service", "Nessun indirizzo IP pubblico trovato per il dominio", "", "info")
             return []
         seen = 0
+        shared: dict[str, list[str]] = {}
         for i, ip in enumerate(ips):
             target.check_cancel()
             target.progress(f"IP {i + 1}/{len(ips)}")
@@ -99,6 +122,10 @@ class InternetDbSource:
             if not info:
                 continue
             seen += 1
+            provider = third_party(info)
+            if provider:  # porte e CVE di un CDN o di Gmail non descrivono l'azienda
+                shared.setdefault(provider, []).append(ip)
+                continue
             ports = [p for p in info.get("ports", []) if isinstance(p, int)]
             worst, notes = port_findings(ports)
             names = ", ".join((info.get("hostnames") or [])[:3])
@@ -115,5 +142,10 @@ class InternetDbSource:
                                    "CVE dedotte dal banner dei servizi: " + ", ".join(sorted(vulns)[:10])
                                    + ". Vanno verificate: il banner puo' essere vecchio o mascherato.",
                                    "medium", ip=ip, cves=sorted(vulns))
+        for provider, addrs in shared.items():
+            target.add_finding("open_service", f"{len(addrs)} indirizzi di {provider} (infrastruttura condivisa)",
+                               f"{', '.join(addrs)}: sono server del fornitore (CDN o posta), usati da molti "
+                               "clienti. Le loro porte aperte non sono servizi dell'azienda e non vengono valutate.",
+                               "info", ips=addrs, provider=provider)
         target.progress(f"{seen} IP noti a Shodan su {len(ips)}")
         return []

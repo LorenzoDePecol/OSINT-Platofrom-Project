@@ -26,7 +26,9 @@ def _older(v: str, than: str) -> bool:
 
 # (nome, regex sull'HTML, gruppo con la versione o None)
 HTML_SIGNATURES = (
-    ("WordPress", r"/wp-(?:content|includes)/", r"/wp-includes/[^\"'?]+\?ver=(\d+\.\d+(?:\.\d+)?)"),
+    # la versione di WordPress viene solo dal meta generator: il ?ver= dei file in wp-includes e' spesso
+    # quello di jQuery o di un plugin (es. jquery.min.js?ver=3.7.1 non e' WordPress 3.7.1)
+    ("WordPress", r"/wp-(?:content|includes)/", None),
     ("WooCommerce", r"woocommerce", None),
     ("Elementor", r"elementor", None),
     ("Joomla", r"/media/(?:jui|system)/|/components/com_", None),
@@ -62,9 +64,17 @@ UNSUPPORTED = {
 }
 
 
-def _generator(soup: BeautifulSoup) -> str:
-    meta = soup.find("meta", attrs={"name": re.compile("^generator$", re.IGNORECASE)})
-    return (meta.get("content") or "").strip() if meta else ""
+def _generators(soup: BeautifulSoup) -> list[tuple[str, str]]:
+    """(nome, versione) di tutti i meta generator: WordPress ne pubblica piu' d'uno (core, plugin)."""
+    out = []
+    for meta in soup.find_all("meta", attrs={"name": re.compile("^generator$", re.IGNORECASE)}):
+        content = " ".join((meta.get("content") or "").split())
+        if not content:
+            continue
+        m = re.search(r"\s+v?(\d+(?:\.\d+)+)\b", content)
+        name = (content[: m.start()] if m else content).split(" - ")[0].split(";")[0].strip(" !-")
+        out.append((name or content, m.group(1) if m else ""))
+    return out
 
 
 def technologies(html: str, headers: dict | None = None) -> list[dict]:
@@ -74,15 +84,16 @@ def technologies(html: str, headers: dict | None = None) -> list[dict]:
     found: dict[str, dict] = {}
 
     def add(name: str, version: str = "", source: str = "pagina") -> None:
-        cur = found.get(name)
+        key = name.lower()  # "cloudflare" (header Server) e "Cloudflare" sono la stessa tecnologia
+        cur = found.get(key)
         if cur is None or (version and not cur["version"]):
-            found[name] = {"name": name, "version": version, "source": source}
+            found[key] = {"name": cur["name"] if cur and cur["name"][:1].isupper() else name,
+                          "version": version, "source": source}
+        elif name[:1].isupper() and not cur["name"][:1].isupper():
+            cur["name"] = name  # preferisce la forma con la maiuscola
 
-    gen = _generator(soup)
-    if gen:
-        m = re.match(r"([A-Za-z][\w.! -]*?)\s*v?(\d+(?:\.\d+)+)?(?:\s|$|-)", gen)
-        name = (m.group(1) if m else gen).strip().rstrip("!").strip() or gen
-        add(name.split(" - ")[0], (m.group(2) or "") if m else "", "meta generator")
+    for name, version in _generators(soup):
+        add(name, version, "meta generator")
     for name, pattern, ver_pattern in HTML_SIGNATURES:
         if re.search(pattern, html, re.IGNORECASE):
             version = ""
@@ -184,9 +195,14 @@ def phones(html: str) -> list[str]:
     def add(raw: str) -> None:
         raw = raw.strip()
         d = _digits(raw)
+        d = d.removeprefix("00")  # 0039 02... = +39 02...
         if 6 <= len(d) <= 15 and not is_personal_mobile(raw):
             key = d[2:] if d.startswith("39") and len(d) > 9 else d
-            out.setdefault(key, re.sub(r"\s+", " ", raw))
+            shown = re.sub(r"\s+", " ", raw)
+            if re.fullmatch(r"(00|\+)\d{8,15}", shown):  # solo se scritto tutto attaccato
+                shown = "+" + d  # 00390236680400 -> +390236680400, leggibile come numero internazionale
+            if key not in out or (" " in shown and " " not in out[key]):
+                out[key] = shown  # preferisce la forma scritta con gli spazi, piu' leggibile
 
     for a in soup.select('a[href^="tel:"]'):
         add(a["href"][4:])

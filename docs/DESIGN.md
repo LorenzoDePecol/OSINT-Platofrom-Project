@@ -656,3 +656,26 @@ di export elenca i file (indirizzo, stato, SHA-256) ma mai il contenuto.
 Per registrare file da una fonte nuova: `target.add_file(url, titolo, categoria, gravita')`.
 Test: `tests/test_files.py`.
 
+
+---
+# Precisione e accuratezza dei risultati
+
+Misurate su un job reale (dominio .it, 14 fonti) e corrette alla causa:
+
+| Problema osservato | Correzione |
+|---|---|
+| Dork: studenti ed ex studenti contati come dipendenti ("Student at", "Formato presso", azienda solo in *Education*) | `dorks.evaluate` legge i campi dell'anteprima LinkedIn (Experience / Education / Location) e il titolo: studenti ed ex allievi scartati, con un riepilogo "profili scartati"; docenti, tutor e coordinatori dell'azienda restano |
+| Dork: confidenza alta per chi oggi lavora altrove o all'estero | indizi contrari (altro datore di lavoro nel titolo, ex/former, localita' o sottodominio LinkedIn di un altro paese) abbassano la confidenza: 0.6/0.4 -> 0.27/0.22 -> 0.15/0.12 prima della calibrazione, con il motivo visibile |
+| Nome dell'azienda con parole in piu' ("ITS Academy Angelo Rizzoli") non riconosciuto | `mentions`: basta che compaiano tutte le parole del nome |
+| Nomi di corsi e professioni presi per persone ("Sviluppo Software", "Growth Hacker") | per le regole sul testo libero (nome + ruolo, nome da email, NER) il nome deve iniziare con un nome di battesimo noto (`app/data/given_names.txt`); dati strutturati e mailto restano |
+| Spam nei commenti delle pagine archiviate ("Junk Car Removal ...") | sezioni commenti rimosse; pagine allegato/feed/tag/categoria WordPress ignorate |
+| "soci" trovato in "social-media-manager"; testimonianze "dicono di noi" come pagine team | parole chiave confrontate come parole intere; "dicono" tolta |
+| Nome non plausibile con confidenza alta | in `scoring.score` un nome di battesimo non riconosciuto moltiplica la confidenza per 0.7, con il motivo |
+| "WordPress 3.7.1" (era la versione di jQuery), "Site" (troncato), Cloudflare due volte | versione di WordPress solo dal meta generator, tutti i meta generator letti per intero, tecnologie senza doppioni maiuscole/minuscole |
+| Stesso telefono due volte (0039... e 02 ...) | prefisso 00 normalizzato, preferita la forma con gli spazi |
+| Typosquatting "alta - phishing" su varianti registrate insieme presso lo stesso provider con la posta predefinita | stessi name server su piu' varianti -> probabile registrazione difensiva in blocco (bassa); MX `mx.<variante>` -> posta predefinita del provider (media); alta solo con un servizio di posta dedicato |
+| InternetDB: "13 porte esposte" e CVE su IP di Cloudflare e dei server di posta Google | infrastruttura condivisa riconosciuta (porte tipiche di Cloudflare, nomi Google/Microsoft, tag cdn) e riassunta in una riga, senza porte ne' CVE attribuite all'azienda |
+
+Effetto sul job di prova: persone dai dork 116 -> 45 (69 studenti ed ex studenti scartati); persone da sito,
+Wayback e Common Crawl 8 -> 0 (erano tutte titoli di corsi, una studentessa e spam); tre domini simili da "alta"
+a "bassa (registrazione in blocco)"; nessuna porta o CVE di Cloudflare attribuita all'azienda.

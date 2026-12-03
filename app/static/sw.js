@@ -1,6 +1,6 @@
 // Service worker: rende l'app installabile e mette in cache SOLO i file statici (UI offline).
 // I dati (profili, job, email) non vengono mai salvati in cache: passano sempre dal backend locale.
-const CACHE = "osint-static-v8";
+const CACHE = "osint-static-v9"; // cambiare a ogni modifica di style.css o app.js, altrimenti resta la versione vecchia
 const ASSETS = [
   "/static/style.css",
   "/static/app.js",
