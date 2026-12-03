@@ -1,0 +1,16 @@
+{# righe di uno storico: `rows` = ricerche; `with_company` mostra l'azienda; `select` aggiunge le caselle #}
+<div class="scroll"><table>
+  <tr>{% if select %}<th><input type="checkbox" title="Seleziona tutti" aria-label="Seleziona tutte le ricerche"
+         @change="$root.querySelectorAll('input[name=job_ids]').forEach(i => i.checked = $event.target.checked)"></th>{% endif %}
+      <th>Ricerca</th>{% if with_company %}<th>Azienda</th>{% endif %}<th>Tipo</th><th>Stato</th><th>Persone</th><th>Creata (UTC)</th></tr>
+  {% for j in rows %}
+  <tr>
+    {% if select %}<td><input type="checkbox" name="job_ids" value="{{ j.id }}" aria-label="Seleziona la ricerca {{ j.id }}"></td>{% endif %}
+    <td><a href="/jobs/{{ j.id }}">Apri #{{ j.id }}</a></td>
+    {% if with_company %}<td><a href="/companies/{{ j.company_id }}">{{ j.company_name }}</a></td>{% endif %}
+    <td title="{{ j.sources.replace(',', ', ') }}">{{ j.kind }}</td>
+    <td><span class="badge st-{{ j.status }}">{{ status_label[j.status] }}</span></td>
+    <td>{{ j.found }}</td><td>{{ j.created_at }}</td>
+  </tr>
+  {% endfor %}
+</table></div>

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Nessun risultato - OSINT Platform{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ "Persone ed email" if section == "people" else "Esposizione" }}</h1></div></div>
+<section class="empty">
+  <h2>Ancora nessun risultato</h2>
+  <p class="muted">{{ "Le persone trovate e le loro email compariranno qui dopo la prima ricerca." if section == "people"
+      else "I punti deboli e i file trovati compariranno qui dopo una ricerca che li rileva." }}</p>
+  <p><a class="btn" href="/searches/new">Avvia una ricerca</a></p>
+</section>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% set section = "companies" %}
+{% block title %}Aggiungi un'azienda - OSINT Platform{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Aggiungi un'azienda</h1><p class="muted">Servono due informazioni. Il resto è facoltativo.</p></div></div>
+<section class="narrow">
+  <form hx-post="/companies" hx-target="#form-msg">
+    {% set c = None %}{% include "_company_form.html" %}
+    <div class="row"><button>Salva azienda</button><a class="btn secondary" href="/companies">Annulla</a></div>
+    <div id="form-msg" aria-live="polite"></div>
+  </form>
+</section>
+{% endblock %}

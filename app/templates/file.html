@@ -1,7 +1,8 @@
 {% extends "base.html" %}
+{% set section = "exposure" %}
 {% block title %}{{ name }} - OSINT Platform{% endblock %}
 {% block content %}
-<p><a href="/jobs/{{ job.id }}">&larr; Job #{{ job.id }} &middot; {{ c.name }}</a></p>
+<p><a href="/jobs/{{ job.id }}">&larr; Ricerca #{{ job.id }} &middot; {{ c.name }}</a></p>
 <section>
   <h2>{{ name }} <span class="badge sev-{{ f.severity }}">{{ severity_label[f.severity] }}</span></h2>
   <p class="muted">Trovato da <b>{{ f.source }}</b>{% if f.category %} &middot; {{ f.category }}{% endif %}</p>
@@ -29,7 +30,7 @@
   {% if p.warning %}<p class="err">{{ p.warning }}</p>{% endif %}
   {% for line in p.info %}<p class="muted">{{ line }}</p>{% endfor %}
   {% if p.image %}
-  <img src="/files/{{ f.id }}/raw" alt="Anteprima dell'immagine" style="max-width:100%;border:1px solid #e2e8f0">
+  <img src="/files/{{ f.id }}/raw" alt="Anteprima dell'immagine" style="max-width:100%;border:1px solid var(--line)">
   {% elif p.entries %}
   <pre style="max-height:30rem;overflow:auto">{% for e in p.entries %}{{ e }}
 {% endfor %}</pre>
@@ -39,6 +40,6 @@
   {% else %}<p class="muted">Nessuna anteprima disponibile.</p>{% endif %}
 </section>
 {% else %}
-<section><p class="muted">File non ancora scaricato: usa "Scarica" nell'elenco dei file del job.</p></section>
+<section><p class="muted">File non ancora scaricato: usa "Scarica" nell'elenco dei file della ricerca.</p></section>
 {% endif %}
 {% endblock %}

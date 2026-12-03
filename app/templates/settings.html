@@ -1,12 +1,13 @@
 {% extends "base.html" %}
+{% set section = "settings" %}
 {% block title %}Impostazioni - OSINT Platform{% endblock %}
 {% block content %}
-<p><a href="/">&larr; Profili</a></p>
+<div class="page-head"><div><h1>Impostazioni</h1><p class="muted">L'app funziona anche senza chiavi. Aggiungile per avere risultati migliori.</p></div></div>
 <section>
-  <h2>Motore di ricerca per i dork</h2>
+  <h2>Motore di ricerca</h2>
   <p class="muted">DuckDuckGo e Google bloccano le richieste automatiche: per risultati affidabili configura un motore
     con API, usando <b>il tuo account</b>. Le chiavi restano in questa istanza locale (database SQLite, in chiaro) e non
-    vengono mai mostrate di nuovo n&eacute; committate. Ogni test e ogni job consumano la quota del tuo piano.
+    vengono mai mostrate di nuovo n&eacute; committate. Ogni test e ogni ricerca consumano la quota del tuo piano.
     In alternativa, senza chiavi n&eacute; account: <b>SearXNG</b>, il metamotore che gira in locale accanto all'app.</p>
 
   <form hx-post="/settings/active" hx-target="#active-msg">
@@ -40,7 +41,7 @@
         <button>Salva</button>
         <button type="button" class="secondary" hx-post="/settings/engine/{{ card.spec.id }}/test"
                 hx-target="#msg-{{ card.spec.id }}" {{ "disabled" if not card.configured }}>Testa (1 richiesta)</button>
-        <button type="button" class="danger" style="margin-top:0" hx-post="/settings/engine/{{ card.spec.id }}/delete"
+        <button type="button" class="danger" hx-post="/settings/engine/{{ card.spec.id }}/delete"
                 hx-confirm="Rimuovere le chiavi di {{ card.spec.label }}?" {{ "disabled" if not card.configured }}>Rimuovi chiavi</button>
       </div>
       <div id="msg-{{ card.spec.id }}"></div>
@@ -60,8 +61,8 @@
 <section id="conservazione">
   <h2>Conservazione dei dati</h2>
   <p class="muted">Persone, email e risultati delle ricerche servono solo per la durata dell'incarico (GDPR,
-    limitazione della conservazione). La pulizia gira all'avvio, ogni ora e alla fine di ogni job; i job in corso non
-    vengono toccati e i dati cancellati vengono sovrascritti nel file del database. 0 = nessun limite.</p>
+    limitazione della conservazione). La pulizia gira all'avvio, ogni ora e alla fine di ogni ricerca; le ricerche in corso non
+    vengono toccate e i dati cancellati vengono sovrascritti nel file del database. 0 = nessun limite.</p>
   <form hx-post="/settings/retention" hx-target="#msg-retention">
     {% for t in thresholds %}
     <label class="inline">{{ t.label }}
@@ -71,7 +72,7 @@
     <p class="muted">Le ricerche in cache scadute (dopo {{ cache_hours|round(1) }} ore) vengono sempre cancellate.</p>
     <div class="row">
       <button>Salva soglie</button>
-      <button type="button" class="danger" style="margin-top:0" hx-post="/settings/retention/purge"
+      <button type="button" class="danger" hx-post="/settings/retention/purge"
               hx-target="#msg-retention"
               hx-confirm="Cancellare adesso {{ purge_preview.jobs }} job ({{ purge_preview.people }} persone), {{ purge_preview.cache }} ricerche in cache e {{ purge_preview.audit }} righe di registro?">Applica ora</button>
     </div>
@@ -85,7 +86,7 @@
 <section>
   <h2>Cache delle ricerche</h2>
   <p class="muted">Le risposte dei motori restano salvate per {{ cache_hours|round(1) }} ore (<code>OSINT_CACHE_HOURS</code>):
-    rilanciare un job non consuma quota. Ricerche in cache: <b>{{ cache_size }}</b>.</p>
+    ripetere una ricerca non consuma quota. Ricerche in cache: <b>{{ cache_size }}</b>.</p>
   <button class="secondary" hx-post="/settings/cache/clear" hx-target="#msg-cache">Svuota cache</button>
   <div id="msg-cache"></div>
 </section>
@@ -103,7 +104,7 @@
              placeholder="{{ 'salvata: lascia vuoto per mantenerla' if item.origin == 'ui' else item.k.env }}">
       <div class="row">
         <button>Salva</button>
-        <button type="button" class="danger" style="margin-top:0" hx-post="/settings/apikey/{{ item.k.id }}/delete"
+        <button type="button" class="danger" hx-post="/settings/apikey/{{ item.k.id }}/delete"
                 hx-target="#msg-key-{{ item.k.id }}" hx-confirm="Rimuovere {{ item.k.label }}?"
                 {{ "disabled" if item.origin != "ui" }}>Rimuovi</button>
       </div>

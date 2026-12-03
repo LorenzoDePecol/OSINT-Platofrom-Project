@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% set section = "searches" %}
+{% block title %}Nuova ricerca - {{ c.name }}{% endblock %}
+{% block content %}
+<p><a href="/companies/{{ c.id }}">&larr; {{ c.name }}</a></p>
+<div class="page-head"><div><h1>Nuova ricerca</h1>
+  <p class="muted">{{ c.name }} · {{ c.domain }} ·
+    <span class="badge {{ 'st-done' if c.authorized else 'st-failed' }}">{{ "autorizzata" if c.authorized else "autorizzazione mancante" }}</span></p></div></div>
+{% if not c.authorized %}<p class="note warn">Conferma l'autorizzazione nel <a href="/companies/{{ c.id }}">profilo</a> per poter avviare ricerche.</p>{% endif %}
+
+{% set all_usable = sources|rejectattr("missing")|rejectattr("group", "equalto", "test")|map(attribute="name")|list %}
+{% set discreet = presets.get("Solo passive", []) %}
+<form hx-post="/companies/{{ c.id }}/jobs" hx-target="#job-msg"
+      x-data='{ sel: {{ selected|tojson }}, all: {{ all_usable|tojson }}, discreet: {{ discreet|tojson }},
+                same(list) { return list.length === this.sel.length && list.every(n => this.sel.includes(n)) } }'>
+  <section>
+    <h2>Quanto a fondo vuoi cercare?</h2>
+    <div class="modes" role="group" aria-label="Tipo di ricerca">
+      <button type="button" class="mode" @click="sel = [...discreet]" :aria-pressed="same(discreet).toString()">
+        <strong>Discreta (consigliata)</strong><span>Usa solo fonti pubbliche: non visita il sito dell'azienda.</span>
+        <span class="muted">Solo passive · {{ discreet|length }} fonti</span></button>
+      <button type="button" class="mode" @click="sel = [...all]" :aria-pressed="same(all).toString()">
+        <strong>Completa</strong><span>Visita anche il sito dell'azienda: le visite restano nei suoi registri.</span>
+        <span class="muted">{{ all_usable|length }} fonti</span></button>
+      <button type="button" class="mode" @click="sel = []" :aria-pressed="(sel.length === 0).toString()">
+        <strong>Scelgo io</strong><span>Parti da zero e spunta le fonti una per una.</span>
+        <span class="muted">a scelta</span></button>
+    </div>
+    <div class="row presets">
+      <button type="button" class="mini secondary" @click="sel = [...all]">Seleziona tutte</button>
+      <button type="button" class="mini secondary" @click="sel = []">Nessuna</button>
+      {% for name in ["Senza chiavi", "Demo"] if name in presets %}
+      <button type="button" class="mini secondary" @click='sel = {{ presets[name]|tojson }}'>{{ name }}</button>
+      {% endfor %}
+      {% for p in user_presets %}
+      <span class="preset-user">
+        <button type="button" class="mini secondary" @click='sel = {{ p.sources|tojson }}'
+                title="{{ p.sources|join(', ') }}">&#9733; {{ p.name }}</button>
+        <button type="button" class="mini danger" hx-post="/source-presets/delete" hx-target="#job-msg"
+                hx-vals='{{ {"preset_name": p.name}|tojson }}' hx-confirm="Eliminare la scelta salvata {{ p.name }}?"
+                aria-label="Elimina la scelta salvata {{ p.name }}">&times;</button>
+      </span>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section>
+    <h2>Dove cercare</h2>
+    <p class="muted">Puoi aggiungere o togliere singole voci.</p>
+    {% set group_titles = {"passive": "Senza contattare l'azienda", "active": "Visitando il sito dell'azienda", "test": "Per fare prove (dati inventati)"} %}
+    {% for gid, glabel in groups %}
+    {% set group_sources = sources|selectattr("group", "equalto", gid)|list %}
+    {% if group_sources %}
+    <h3 class="group-label">{{ group_titles[gid] }}</h3>
+    <div class="sources-grid">
+      {% for s in group_sources %}
+      <label class="check" title="{{ s.label }}"><input type="checkbox" name="sources" value="{{ s.name }}" x-model="sel" {{ "disabled" if s.missing }}>
+        <span><strong>{{ s.title }}</strong><span class="muted">{{ s.help }}</span>
+          {% if s.missing %}<span class="muted">Non disponibile: {{ s.missing }}</span>{% endif %}</span></label>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% endfor %}
+    <div class="row presets">
+      <input name="preset_name" placeholder="Dai un nome a questa scelta" maxlength="40" @keydown.enter.prevent aria-label="Nome della scelta da salvare">
+      <button type="button" class="secondary" hx-post="/source-presets" hx-target="#job-msg"
+              hx-include="closest form" :disabled="!sel.length">Salva come preferita</button>
+    </div>
+  </section>
+
+  <section>
+    <div class="row between">
+      <div><strong><span x-text="sel.length">{{ selected|length }}</span> fonti selezionate</strong>
+        <p class="muted">Motore di ricerca: <b>{{ engine_label }}</b> (<a href="/settings">cambia</a>)</p></div>
+      <button {{ "disabled" if not c.authorized }} :disabled="{{ "true" if not c.authorized else "!sel.length" }}">Avvia la ricerca</button>
+    </div>
+    <div id="job-msg" aria-live="polite"></div>
+  </section>
+</form>
+{% endblock %}

@@ -1,24 +1,28 @@
 {# campi condivisi tra creazione e modifica; `c` puo' essere None #}
-<label>Nome azienda
+<label>Nome dell'azienda
   <input name="name" required placeholder="Acme S.r.l." value="{{ c.name if c else '' }}"></label>
-<label>Dominio email
+<label>Dominio delle email <span class="muted">(la parte dopo la @)</span>
   <input name="domain" required placeholder="acme.example" value="{{ c.domain if c else '' }}"></label>
-<label>Sito web <span class="muted">(opzionale, default https://dominio)</span>
-  <input name="website" placeholder="https://www.acme.example" value="{{ c.website if c else '' }}"></label>
-<label>Organizzazione GitHub <span class="muted">(opzionale, es. <code>acme</code>; se vuota si prova a dedurla)</span>
-  <input name="github_org" placeholder="acme" value="{{ c.github_org if c else '' }}"></label>
-<label>Formato email
-  <select name="email_pattern">
-    {% set manual = c.email_pattern if c and c.email_pattern_source == 'manual' else '' %}
-    <option value="">automatico (dedotto dalle email pubbliche){% if c and c.email_pattern_source == 'inferred' %}: {{ c.email_pattern }}{% endif %}</option>
-    {% for f in patterns %}<option value="{{ f }}" {{ "selected" if f == manual }}>{{ f }}</option>{% endfor %}
-  </select></label>
-<label>Note
-  <textarea name="notes" rows="2">{{ c.notes if c else '' }}</textarea></label>
+<details {{ "open" if c }}>
+  <summary>Altre informazioni (facoltative)</summary>
+  <label>Sito web <span class="muted">(se vuoto: https://dominio)</span>
+    <input name="website" placeholder="https://www.acme.example" value="{{ c.website if c else '' }}"></label>
+  <label>Nome su GitHub <span class="muted">(es. <code>acme</code>; se vuoto si prova a scoprirlo)</span>
+    <input name="github_org" placeholder="acme" value="{{ c.github_org if c else '' }}"></label>
+  <label>Come sono fatte le email
+    <select name="email_pattern">
+      {% set manual = c.email_pattern if c and c.email_pattern_source == 'manual' else '' %}
+      <option value="">scoprilo in automatico{% if c and c.email_pattern_source == 'inferred' %}: {{ c.email_pattern }}{% endif %}</option>
+      {% for f in patterns %}<option value="{{ f }}" {{ "selected" if f == manual }}>{{ f }}</option>{% endfor %}
+    </select></label>
+  <label>Note
+    <textarea name="notes" rows="2">{{ c.notes if c else '' }}</textarea></label>
+</details>
 <fieldset x-data="{ ok: {{ 'true' if c and c.authorized else 'false' }} }">
   <legend>Autorizzazione</legend>
+  <p class="note warn">Puoi cercare solo su aziende che ti hanno autorizzato per iscritto, oppure tue o inventate per esercitazione.</p>
   <label class="inline"><input type="checkbox" name="authorized" value="1" x-model="ok">
-    Ho autorizzazione per questa azienda (o il target &egrave; proprio/fittizio)</label>
-  <label x-show="ok">Riferimento <span class="muted">(es. contratto, email del referente, "azienda fittizia")</span>
+    Confermo di avere l'autorizzazione per analizzare questa azienda</label>
+  <label x-show="ok">Dove si trova l'autorizzazione <span class="muted">(es. contratto, email del referente, "azienda inventata")</span>
     <input name="auth_note" value="{{ c.auth_note if c else '' }}"></label>
 </fieldset>

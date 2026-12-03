@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% set section = "home" %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Panoramica</h1><p class="muted">A che punto sono le tue analisi.</p></div>
+  <a class="btn" href="/companies/new">Aggiungi un'azienda</a>
+</div>
+<section>
+  <h2>Come funziona</h2>
+  {% set steps = [
+      ("Aggiungi l'azienda", "Nome, dominio e autorizzazione scritta.", totals.companies, "/companies/new"),
+      ("Avvia una ricerca", "Scegli quanto a fondo cercare.", totals.jobs, "/searches/new"),
+      ("Controlla i risultati", "Persone, email e punti deboli.", totals.finished, "/searches"),
+      ("Consegna il report", "Si stampa o si salva in PDF.", 0, "/reports")] %}
+  <div class="grid">
+    {% for title, text, done, url in steps %}
+    <div class="card">
+      <span class="badge {{ 'st-done' if done }}">{{ loop.index }}{{ " · fatto" if done }}</span>
+      <h3><a href="{{ url }}">{{ title }}</a></h3>
+      <p class="muted">{{ text }}</p>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+<div class="grid">
+  <div class="card stat"><span class="muted">Aziende</span><b>{{ totals.companies }}</b></div>
+  <div class="card stat"><span class="muted">Persone trovate</span><b>{{ totals.people }}</b></div>
+  <div class="card stat"><span class="muted">Email confermate</span><b>{{ totals.confirmed }}</b></div>
+  <div class="card stat {{ 'alert' if totals.serious }}"><span class="muted">Problemi gravi</span><b>{{ totals.serious }}</b></div>
+</div>
+<section>
+  <div class="row between"><h2>Ultime ricerche</h2>{% if recent %}<a href="/searches">Vedi tutte</a>{% endif %}</div>
+  {% if recent %}
+  {% with rows = recent, with_company = true, select = false %}{% include "_jobs_table.html" %}{% endwith %}
+  {% else %}<p class="muted">Ancora nessuna ricerca. Inizia aggiungendo un'azienda.</p>{% endif %}
+</section>
+{% endblock %}

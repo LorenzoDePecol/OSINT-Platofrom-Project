@@ -37,6 +37,27 @@ LANES = {
     "buckets": "cloud",                                                                # provider cloud
 }
 REQUIRED_KEY = {"hunter": "hunter", "github_secrets": "github", "hibp": "hibp"}  # fonte -> chiave in apikeys senza la quale la fonte non funziona
+# nome e spiegazione in parole semplici, per chi non conosce le sigle: fonte -> (titolo, a cosa serve)
+FRIENDLY = {
+    "dorks": ("Profili sui motori di ricerca", "Pagine LinkedIn visibili a tutti"),
+    "public_emails": ("Email già pubbliche", "Indirizzi del dominio trovati online"),
+    "github": ("GitHub: persone", "Membri e autori di codice"),
+    "hunter": ("Hunter.io", "Archivio di email aziendali"),
+    "wayback": ("Vecchie pagine del sito", "Pagine team salvate dalla Wayback Machine"),
+    "commoncrawl": ("Archivio del web", "Pagine team raccolte da Common Crawl"),
+    "dns_mail": ("Sicurezza della posta", "Quanto è facile falsificare i mittenti"),
+    "typosquat": ("Domini simili", "Indirizzi quasi identici, usabili per ingannare"),
+    "subdomains": ("Siti collegati", "Sottodomini dell'azienda"),
+    "filedorks": ("File indicizzati", "Documenti riservati o copie trovate dai motori"),
+    "internetdb": ("Servizi esposti", "Porte aperte e vulnerabilità note"),
+    "rdap": ("Registrazione del dominio", "Chi ospita il dominio e quando scade"),
+    "github_secrets": ("GitHub: file sensibili", "Codice che cita il dominio dell'azienda"),
+    "hibp": ("Violazioni di dati", "Account coinvolti in fughe di dati"),
+    "webhygiene": ("Protezioni del sito", "Connessione sicura e impostazioni"),
+    "buckets": ("Archivi cloud", "Spazi online con il nome dell'azienda"),
+    "website": ("Sito aziendale", "Pagine team, chi siamo, contatti"),
+    "documents": ("Documenti pubblici", "Autori di PDF e file Office"),
+}
 PRESET_PREFIX = "preset."
 MAX_PRESETS = 20
 MAX_NAME = 40
@@ -48,6 +69,13 @@ class PresetError(ValueError):
 
 def group_of(name: str) -> str:
     return SOURCE_GROUP.get(name, "active")  # una fonte nuova non classificata: per prudenza "attiva"
+
+
+def title(name: str) -> str:
+    """Nome semplice della fonte (quello tecnico se non ce n'è uno)."""
+    if name in FRIENDLY:
+        return FRIENDLY[name][0]
+    return REGISTRY[name].label if name in REGISTRY else name
 
 
 def demo_allowed(domain: str) -> bool:
@@ -69,7 +97,8 @@ def available(domain: str) -> list[dict]:
         for name, src in REGISTRY.items():
             if group_of(name) != gid or (gid == "test" and not demo_allowed(domain)):
                 continue
-            out.append({"name": name, "label": src.label, "group": gid, "missing": missing(name)})
+            out.append({"name": name, "label": src.label, "title": title(name), "group": gid, "missing": missing(name),
+                        "help": FRIENDLY[name][1] if name in FRIENDLY else ""})
     return out
 
 

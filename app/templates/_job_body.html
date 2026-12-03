@@ -1,44 +1,50 @@
 <div id="job-body">
-  <p>
-    <span class="badge st-{{ job.status }}">{{ status_label[job.status] }}</span>
-    persone trovate: <b>{{ job.found }}</b>
-    {% if active %}<span class="muted">&middot; aggiornamento in tempo reale</span>{% endif %}
-  </p>
-  <p class="muted">
-    creato {{ job.created_at }} UTC
-    {% if job.started_at %}&middot; avviato {{ job.started_at }}{% endif %}
-    {% if job.finished_at %}&middot; terminato {{ job.finished_at }}{% endif %}
-  </p>
-
-  <table class="sources">
-    <tr><th>Fonte</th><th>Stato</th><th>Trovati</th><th>Dettaglio</th></tr>
-    {% for s in job_sources %}
-    <tr>
-      <td>{{ source_label.get(s.source, s.source) }}</td>
-      <td><span class="badge st-{{ s.status }}">{{ status_label[s.status] }}</span></td>
-      <td>{{ s.found if s.status == "done" else "" }}</td>
-      <td>{% if s.error %}<span class="err">{{ s.error }}</span>{% elif s.status in ("running", "done") %}<span class="muted">{{ s.note }}</span>{% endif %}</td>
-    </tr>
-    {% endfor %}
-  </table>
-  {% if job.pattern_note %}<p class="ok">Email: {{ job.pattern_note }}</p>{% endif %}
-
-  <div class="actions">
-    {% if active %}
-    <form method="post" action="/jobs/{{ job.id }}/cancel"><button class="danger">Annulla job</button></form>
-    {% else %}
-    <form method="post" action="/jobs/{{ job.id }}/rerun"><button>Rilancia con le stesse fonti</button></form>
-    <a class="badge" href="/jobs/{{ job.id }}/report">Report di questo job</a>
-    {% endif %}
-  </div>
+  {% set finished = job_sources|rejectattr("status", "in", ["pending", "running"])|list|length %}
+  <section>
+    <div class="row between">
+      <h2>Fonti terminate: {{ finished }} su {{ job_sources|length }}</h2>
+      <p><span class="badge st-{{ job.status }}">{{ status_label[job.status] }}</span>
+        persone trovate: <b>{{ job.found }}</b></p>
+    </div>
+    <div class="progress" role="progressbar" aria-label="Avanzamento della ricerca" aria-valuemin="0"
+         aria-valuemax="{{ job_sources|length }}" aria-valuenow="{{ finished }}">
+      <span style="width: {{ (100 * finished / (job_sources|length or 1))|round|int }}%"></span></div>
+    {% if active %}<p class="muted">Pagina in aggiornamento in tempo reale: puoi chiuderla, la ricerca continua.</p>{% endif %}
+    <details {{ "open" if active or job_sources|selectattr("status", "equalto", "failed")|list }}>
+      <summary>Dettaglio per fonte</summary>
+      <p class="muted">creata {{ job.created_at }} UTC
+        {% if job.started_at %}&middot; avviata {{ job.started_at }}{% endif %}
+        {% if job.finished_at %}&middot; terminata {{ job.finished_at }}{% endif %}</p>
+      <div class="scroll"><table class="sources">
+        <tr><th>Fonte</th><th>Stato</th><th>Trovati</th><th>Dettaglio</th></tr>
+        {% for s in job_sources %}
+        <tr>
+          <td>{{ source_label.get(s.source, s.source) }}</td>
+          <td><span class="badge st-{{ s.status }}">{{ status_label[s.status] }}</span></td>
+          <td>{{ s.found if s.status == "done" else "" }}</td>
+          <td>{% if s.error %}<span class="err">{{ s.error }}</span>{% elif s.status in ("running", "done") %}<span class="muted">{{ s.note }}</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </table></div>
+    </details>
+    {% if job.pattern_note %}<p class="note">Email: {{ job.pattern_note }}</p>{% endif %}
+    <div class="actions">
+      {% if active %}
+      <form method="post" action="/jobs/{{ job.id }}/cancel"><button class="danger">Interrompi la ricerca</button></form>
+      {% else %}
+      <a class="btn" href="/jobs/{{ job.id }}/report">Report di questa ricerca</a>
+      <form method="post" action="/jobs/{{ job.id }}/rerun"><button class="secondary">Ripeti con le stesse fonti</button></form>
+      {% endif %}
+    </div>
+  </section>
 
   {% if people %}
   {% set domain = c.domain %}
-  <div class="job-cat" data-cat="persone">{% include "_people.html" %}</div>
+  <section class="job-cat" data-cat="persone">{% include "_people.html" %}</section>
   {% elif not active %}
-  <p class="muted">Nessun dipendente trovato.</p>
+  <section class="job-cat" data-cat="persone"><p class="muted">Nessuna persona trovata.</p></section>
   {% endif %}
 
   {% if findings %}{% include "_findings.html" %}{% endif %}
-  {% if files %}{% include "_files.html" %}{% endif %}
+  {% if files %}<section class="job-cat" data-cat="file">{% include "_files.html" %}</section>{% endif %}
 </div>

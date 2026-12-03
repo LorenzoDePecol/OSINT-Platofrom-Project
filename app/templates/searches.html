@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% set section = "searches" %}
+{% block title %}Ricerche - OSINT Platform{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Ricerche</h1><p class="muted">Lo storico di tutte le ricerche.</p></div>
+  <a class="btn" href="/searches/new">Nuova ricerca</a></div>
+{% if msg %}<p class="note" role="status">{{ msg }}</p>{% endif %}
+<section>
+  {% if jobs %}
+  <form method="post" action="/searches/delete" x-data="{ n: 0 }"
+        @change="n = $root.querySelectorAll('input[name=job_ids]:checked').length"
+        onsubmit="return confirm('Eliminare le ricerche selezionate con persone ed email? Non si può annullare.')">
+    {% with rows = jobs, with_company = true, select = true %}{% include "_jobs_table.html" %}{% endwith %}
+    <div class="row">
+      <button class="danger" :disabled="!n" x-text="n ? 'Elimina le ' + n + ' selezionate' : 'Elimina selezionate'">Elimina selezionate</button>
+      <label class="inline"><input type="checkbox" name="force" value="1"> anche quelle in corso o bloccate (vengono annullate)</label>
+    </div>
+  </form>
+  {% else %}<p class="muted">Nessuna ricerca eseguita.</p>{% endif %}
+</section>
+{% endblock %}

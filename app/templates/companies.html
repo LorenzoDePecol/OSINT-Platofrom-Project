@@ -1,41 +1,43 @@
 {% extends "base.html" %}
+{% set section = "companies" %}
+{% block title %}Aziende - OSINT Platform{% endblock %}
 {% block content %}
-<section>
-  <h2>Profili azienda</h2>
-  {% if msg %}<p class="ok" role="status">{{ msg }}</p>{% endif %}
-  {% if companies %}
-  <form method="post" action="/companies/delete" x-data="{ n: 0 }"
-        @change="n = $root.querySelectorAll('input[name=company_ids]:checked').length"
-        onsubmit="return confirm('Eliminare i profili selezionati con tutti i loro job, persone ed email? Non si può annullare.')">
-  <table>
-    <tr><th><input type="checkbox" title="Seleziona tutti" aria-label="Seleziona tutti i profili"
-                   @change="$root.querySelectorAll('input[name=company_ids]').forEach(i => i.checked = $event.target.checked)"></th>
-        <th>Azienda</th><th>Dominio</th><th>Autorizzata</th><th></th></tr>
+<div class="page-head">
+  <div><h1>Aziende</h1><p class="muted">Ogni azienda ha le sue ricerche, i suoi risultati e il suo report.</p></div>
+  <a class="btn" href="/companies/new">Aggiungi un'azienda</a>
+</div>
+{% if msg %}<p class="note" role="status">{{ msg }}</p>{% endif %}
+{% if companies %}
+<form method="post" action="/companies/delete" x-data="{ n: 0, q: '' }"
+      @change="n = $root.querySelectorAll('input[name=company_ids]:checked').length"
+      onsubmit="return confirm('Eliminare i profili selezionati con tutte le ricerche, persone ed email? Non si può annullare.')">
+  <input type="search" x-model="q" @keydown.enter.prevent placeholder="Cerca per nome o dominio" aria-label="Cerca un'azienda">
+  <div class="grid">
     {% for c in companies %}
-    <tr>
-      <td><input type="checkbox" name="company_ids" value="{{ c.id }}" aria-label="Seleziona {{ c.name }}"></td>
-      <td><a href="/companies/{{ c.id }}">{{ c.name }}</a></td>
-      <td>{{ c.domain }}</td>
-      <td>{{ "s&igrave;"|safe if c.authorized else "no" }}</td>
-      <td><a href="/companies/{{ c.id }}">Apri</a></td>
-    </tr>
+    {% set s = stats.get(c.id, {"jobs": 0, "people": 0, "serious": 0}) %}
+    <article class="card" data-text="{{ (c.name ~ ' ' ~ c.domain)|lower }}" x-show="$el.dataset.text.includes(q.trim().toLowerCase())">
+      <span class="badge {{ 'st-done' if c.authorized else 'st-pending' }}">{{ "Autorizzata" if c.authorized else "Manca autorizzazione" }}</span>
+      <label class="inline"><input type="checkbox" name="company_ids" value="{{ c.id }}" aria-label="Seleziona {{ c.name }}">
+        <strong><a href="/companies/{{ c.id }}">{{ c.name }}</a></strong></label>
+      <p class="muted">{{ c.domain }}</p>
+      <p>Ricerche: <b>{{ s.jobs }}</b> · persone: <b>{{ s.people }}</b> · problemi gravi: <b>{{ s.serious }}</b></p>
+      <div class="row">
+        <a class="btn" href="/companies/{{ c.id }}/search">Nuova ricerca</a>
+        <a class="btn secondary" href="/companies/{{ c.id }}">Apri</a>
+      </div>
+    </article>
     {% endfor %}
-  </table>
-  <p class="row">
+  </div>
+  <div class="row">
     <button class="danger" :disabled="!n" x-text="n ? 'Elimina i ' + n + ' selezionati' : 'Elimina selezionati'">Elimina selezionati</button>
-    <label class="inline"><input type="checkbox" name="force" value="1"> anche con job in corso (vengono annullati)</label>
-  </p>
-  </form>
-  {% else %}
-  <p class="muted">Nessun profilo. Creane uno qui sotto per iniziare.</p>
-  {% endif %}
+    <label class="inline"><input type="checkbox" name="force" value="1"> anche con ricerche in corso (vengono annullate)</label>
+  </div>
+</form>
+{% else %}
+<section class="empty">
+  <h2>Nessun profilo</h2>
+  <p class="muted">Aggiungi la prima azienda per iniziare.</p>
+  <p><a class="btn" href="/companies/new">Aggiungi un'azienda</a></p>
 </section>
-<section>
-  <h2>Nuovo profilo</h2>
-  <form hx-post="/companies" hx-target="#form-msg">
-    {% set c = None %}{% include "_company_form.html" %}
-    <button>Crea profilo</button>
-    <div id="form-msg"></div>
-  </form>
-</section>
+{% endif %}
 {% endblock %}

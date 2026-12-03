@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% set section = "reports" %}
+{% block title %}Report - OSINT Platform{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Report</h1><p class="muted">Il documento da consegnare all'azienda. Si stampa o si salva in PDF.</p></div></div>
+{% set ready = companies|selectattr("id", "in", stats.keys()|list)|list %}
+{% if ready %}
+<div class="grid">
+  {% for c in ready %}
+  <article class="card"><h2>{{ c.name }}</h2><p class="muted">{{ c.domain }}</p>
+    <p>Persone: <b>{{ stats[c.id].people }}</b> · problemi gravi: <b>{{ stats[c.id].serious }}</b></p>
+    <div class="row"><a class="btn" href="/companies/{{ c.id }}/report">Apri il report</a>
+      <a class="btn secondary" href="/companies/{{ c.id }}/export.csv">CSV</a>
+      <a class="btn secondary" href="/companies/{{ c.id }}/export.json">JSON</a></div></article>
+  {% endfor %}
+</div>
+{% else %}
+<section class="empty"><h2>Nessun report disponibile</h2><p class="muted">Serve almeno una ricerca.</p>
+  <p><a class="btn" href="/searches/new">Avvia una ricerca</a></p></section>
+{% endif %}
+{% endblock %}
