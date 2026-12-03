@@ -11,6 +11,28 @@ Progetto didattico: piattaforma web locale che, partendo da un'azienda,
 
 ## Avvio rapido
 
+**Da terminale (Kali / Linux), in stile Sherlock:**
+```bash
+git clone https://github.com/LorenzoDePecol/OSINT-Platofrom-Project.git && cd OSINT-Platofrom-Project
+./osint scan acme.it --auth "riferimento dell'autorizzazione scritta"
+```
+Al primo avvio `./osint` crea da solo l'ambiente Python (`.venv`) e installa le dipendenze (serve
+`sudo apt install python3-venv` se manca). Risultati nel terminale con `[+]` persone, `[!]` problemi, `[-]` errori.
+
+| Comando | Cosa fa |
+|---|---|
+| `./osint scan DOMINIO --auth "RIF"` | nuova ricerca (preset `passive` di default: non contatta il sito dell'azienda) |
+| `... -p tutte` / `-s dns_mail,typosquat` | tutte le fonti / fonti scelte |
+| `... -o r.txt --json r.json --csv r.csv` | salva il riepilogo e gli export |
+| `... --min-confidence 0.55 --no-info` | solo persone affidabili, senza informazioni di sola gravita' info |
+| `... --searxng http://127.0.0.1:8888` | dork con SearXNG (`docker compose up -d searxng`) |
+| `./osint sources` / `./osint jobs` / `./osint show 12` | fonti disponibili / ricerche fatte / risultati di una ricerca |
+| `./osint web` | interfaccia web su http://127.0.0.1:8000 (le ricerche da terminale si aprono anche li') |
+
+Per usarlo da qualunque cartella: `sudo ln -s "$PWD/osint" /usr/local/bin/osint`. Su Windows: `osint.cmd scan ...`.
+Senza `--auth` la ricerca non parte: stesso vincolo dell'interfaccia web, e ogni ricerca finisce nel registro.
+
+
 **Con Docker** (consigliato per la demo):
 ```bash
 docker compose up --build
