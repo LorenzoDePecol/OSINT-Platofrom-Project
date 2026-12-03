@@ -147,6 +147,10 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("job_people", "seniority", "TEXT NOT NULL DEFAULT ''"),   # livello dal ruolo (roles.py)
     ("job_people", "reasons", "TEXT NOT NULL DEFAULT ''"),     # motivi della confidenza, uno per riga (scoring.py)
     ("emails", "gravatar", "INTEGER"),  # segnale passivo: NULL = non verificato, -1 = in verifica, 0 = assente, 1 = presente
+    ("job_findings", "excluded", "INTEGER NOT NULL DEFAULT 0"),  # 1 = fuori dal report (scelta dell'analista)
+    ("job_findings", "excluded_reason", "TEXT NOT NULL DEFAULT ''"),
+    ("job_people", "excluded", "INTEGER NOT NULL DEFAULT 0"),  # 1 = persona fuori da report ed export
+    ("job_people", "excluded_reason", "TEXT NOT NULL DEFAULT ''"),
 )
 _ready: set[str] = set()  # DB gia' inizializzati in questo processo
 

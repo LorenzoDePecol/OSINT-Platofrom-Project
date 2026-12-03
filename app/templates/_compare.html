@@ -1,0 +1,23 @@
+{# confronto con un'altra ricerca della stessa azienda; `diff` = compare.build(...) #}
+<section class="job-summary compare">
+  <div class="row between">
+    <label class="inline">Confronta con
+      <select id="compare-select" {% if diff.other %}data-active="1"{% endif %}>
+        <option value="0">nessuna ricerca</option>
+        {% for o in diff.candidates %}<option value="{{ o.id }}" {{ "selected" if diff.other and diff.other.id == o.id }}>ricerca #{{ o.id }} · {{ o.created_at }}</option>{% endfor %}
+      </select></label>
+    {% if diff.other %}<p>Nuovi: persone <b>{{ diff.people|length }}</b> · informazioni <b>{{ diff.findings|length }}</b> · file <b>{{ diff.files|length }}</b></p>{% endif %}
+  </div>
+  {% if diff.other %}
+  {% if diff.different_sources %}<p class="muted">Le due ricerche hanno usato fonti diverse: una differenza può dipendere da questo.</p>{% endif %}
+  {% set gone = diff.gone %}
+  {% if gone.people or gone.findings or gone.files %}
+  <details>
+    <summary>Non ritrovati rispetto alla ricerca #{{ diff.other.id }}: persone {{ gone.people|length }}, informazioni {{ gone.findings|length }}, file {{ gone.files|length }}</summary>
+    {% for label, names in [("Persone", gone.people), ("Informazioni", gone.findings), ("File", gone.files)] if names %}
+    <p><strong>{{ label }}:</strong> {{ names|join(" · ") }}</p>
+    {% endfor %}
+  </details>
+  {% endif %}
+  {% endif %}
+</section>

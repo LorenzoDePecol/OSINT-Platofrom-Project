@@ -45,6 +45,9 @@
     <span class="muted">{{ f.detail }}</span></li>{% endfor %}</ol>
   {% endif %}
 
+  {% if r.excluded_count or r.excluded_people %}<p class="muted">Voci escluse dall'analista dopo la verifica (non
+    conteggiate in questo report): informazioni {{ r.excluded_count }}, persone {{ r.excluded_people }}.</p>{% endif %}
+
   <h2>Contromisure consigliate</h2>
   {% if r.recommendations %}<ol>{% for rec in r.recommendations %}<li>{{ rec }}</li>{% endfor %}</ol>
   {% else %}<p class="muted">Nessuna contromisura specifica: non sono emersi problemi.</p>{% endif %}

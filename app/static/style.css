@@ -18,6 +18,7 @@ h1{font-size:1.75rem}h2{font-size:1.2rem}h3{font-size:1rem}
 p{margin:.4rem 0}
 a{color:var(--accent)}
 code{font-size:.85em;overflow-wrap:anywhere}
+.file-url{overflow-wrap:anywhere}
 pre{background:var(--soft);padding:.8rem;border-radius:10px}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 
@@ -45,6 +46,7 @@ main{flex:1;min-width:0;max-width:1120px;margin:0 auto;padding:1.75rem 2rem 3rem
   .sidebar-foot{margin-top:0}
   .sidebar-foot p{display:none}
   main{padding:1.25rem 1rem 2.5rem}
+  .job-tools{position:static !important} /* su telefono, fissi, coprirebbero troppo schermo */
 }
 
 /* ---- blocchi ---------------------------------------------------------------------------------------- */
@@ -127,15 +129,35 @@ label.check span{display:flex;flex-direction:column}
 .progress{height:8px;border-radius:99px;background:var(--soft);overflow:hidden;margin:.75rem 0}
 .progress span{display:block;height:100%;background:var(--accent);transition:width .3s}
 .actions{display:flex;gap:.6rem;margin:.75rem 0;flex-wrap:wrap}
-.job-filter{position:sticky;top:0;z-index:5;display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;
-  background:var(--bg);padding:.7rem 0;margin-bottom:.5rem}
+/* ordine visivo: stato della ricerca, poi filtri e ricerca (fissi in alto), poi i risultati */
+.job-page{display:flex;flex-direction:column}
+.job-live,#job-body{display:contents}
+.job-summary{order:-2;padding-block:.9rem}
+.job-summary h2{font-size:1rem;margin:0}
+.job-summary .actions{margin-bottom:0}
+.job-tools{order:-1;position:sticky;top:0;z-index:5;background:var(--surface);border:1px solid var(--line);
+  border-radius:14px;padding:.6rem .8rem;margin-bottom:1rem}
+.job-tools:not(:has(.job-filter:not([hidden]),.people-search:not([hidden]):not(.job-filter-hide))){display:none}
+.job-filter{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}
+.job-filter .chip{min-height:36px}
 .job-filter .chip{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:999px;font-weight:500}
 .job-filter .chip.active{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:600}
 .job-filter .chip .n{opacity:.75;font-size:.82rem}
 .job-filter-hide{display:none !important}
-.people-search{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;margin:.5rem 0 1rem}
-.people-search input:not([type=checkbox]){max-width:30rem;margin:0}
+.people-search{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;margin-top:.55rem}
+.people-search input:not([type=checkbox]){flex:1 1 14rem;width:auto;max-width:26rem;margin:0}
+.people-search select{width:auto;max-width:100%;margin:0}
+.people-search label{margin:0}
+.badge.new{background:var(--accent);color:var(--on-accent)}
+.compare select{display:inline-block;width:auto;margin:0}
+.compare p{margin:.2rem 0}
+table.people tr.excluded td{background:var(--soft)}
+table.people tr.excluded td:not(.no-search){opacity:.65}
 .finding{display:flex;flex-direction:column;gap:.15rem}
+.finding.excluded{border-style:dashed;background:var(--soft)}
+.finding.excluded h4,.finding.excluded p{opacity:.65}
+.finding .row .mini{margin-left:auto}
+#emails{scroll-margin-top:7rem}
 .finding h4{margin:.35rem 0 0;font-size:1rem}
 .finding p{margin:.15rem 0;overflow-wrap:anywhere}
 tr.state-discarded td{opacity:.45;text-decoration:line-through}tr.state-discarded td:last-child{text-decoration:none;opacity:1}

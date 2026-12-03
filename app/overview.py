@@ -43,10 +43,10 @@ def totals() -> dict:
             "jobs": one("SELECT COUNT(*) FROM jobs"),
             "finished": one("SELECT COUNT(*) FROM jobs WHERE status = 'done'"),
             "people": one("SELECT COUNT(*) FROM (SELECT DISTINCT j.company_id, lower(p.first), lower(p.last)"
-                          " FROM job_people p JOIN jobs j ON j.id = p.job_id)"),
+                          " FROM job_people p JOIN jobs j ON j.id = p.job_id WHERE p.excluded = 0)"),
             "confirmed": one("SELECT COUNT(*) FROM emails WHERE state = 'confirmed'"),
             "serious": one("SELECT COUNT(*) FROM (SELECT DISTINCT j.company_id, f.kind, f.title"
-                           " FROM job_findings f JOIN jobs j ON j.id = f.job_id WHERE f.severity = 'high')"),
+                           " FROM job_findings f JOIN jobs j ON j.id = f.job_id WHERE f.severity = 'high' AND f.excluded = 0)"),
         }
 
 
@@ -56,10 +56,10 @@ def company_stats() -> dict[int, dict]:
     queries = {
         "jobs": "SELECT company_id, COUNT(*) FROM jobs GROUP BY company_id",
         "people": "SELECT company_id, COUNT(*) FROM (SELECT DISTINCT j.company_id, lower(p.first), lower(p.last)"
-                  " FROM job_people p JOIN jobs j ON j.id = p.job_id) GROUP BY company_id",
+                  " FROM job_people p JOIN jobs j ON j.id = p.job_id WHERE p.excluded = 0) GROUP BY company_id",
         "serious": "SELECT company_id, COUNT(*) FROM (SELECT DISTINCT j.company_id, f.kind, f.title"
-                   " FROM job_findings f JOIN jobs j ON j.id = f.job_id WHERE f.severity = 'high')"
-                   " GROUP BY company_id",
+                   " FROM job_findings f JOIN jobs j ON j.id = f.job_id WHERE f.severity = 'high'"
+                   " AND f.excluded = 0) GROUP BY company_id",
     }
     with connect() as c:
         for key, sql in queries.items():

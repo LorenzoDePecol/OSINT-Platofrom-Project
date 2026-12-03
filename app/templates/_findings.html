@@ -3,20 +3,15 @@
 
 {% macro finding_cards(rows) %}
 {% for level in ["high", "medium", "low", "info"] %}{% for f in rows if f.severity == level %}
-<article class="card finding">
-  <div class="row"><span class="badge sev-{{ f.severity }}">{{ severity_label[f.severity] }}</span>
-    <span class="muted">{{ finding_kind.get(f.kind, f.kind) }}</span></div>
-  <h4>{% if f.url %}<a href="{{ f.url }}" target="_blank" rel="noopener noreferrer">{{ f.title }}</a>{% else %}{{ f.title }}{% endif %}</h4>
-  {% if f.detail %}<p class="muted">{{ f.detail }}</p>{% endif %}
-  {% if f.severity != "info" and advice.get(f.kind) %}<p><strong>Cosa fare:</strong> {{ advice[f.kind] }}</p>{% endif %}
-</article>
+{% include "_finding.html" %}
 {% endfor %}{% endfor %}
 {% endmacro %}
 
 {% if org_rows %}
 <section class="job-cat" data-cat="org">
   <h2>Altre informazioni sull'organizzazione e punti deboli ({{ org_rows|length }})</h2>
-  <p class="muted">Cosa un malintenzionato può ricavare oltre ai nomi. La gravità indica quanto l'informazione aiuta un attacco.</p>
+  <p class="muted">Cosa un malintenzionato può ricavare oltre ai nomi. La gravità indica quanto l'informazione aiuta un attacco.
+    Se una voce è un falso positivo o non va consegnata, escludila dal report: resta qui e puoi rimetterla.</p>
   {{ finding_cards(org_rows) }}
 </section>
 {% endif %}

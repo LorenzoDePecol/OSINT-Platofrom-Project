@@ -1,15 +1,17 @@
 <div id="job-body">
   {% set finished = job_sources|rejectattr("status", "in", ["pending", "running"])|list|length %}
-  <section>
+  <section class="job-summary">
     <div class="row between">
       <h2>Fonti terminate: {{ finished }} su {{ job_sources|length }}</h2>
       <p><span class="badge st-{{ job.status }}">{{ status_label[job.status] }}</span>
         persone trovate: <b>{{ job.found }}</b></p>
     </div>
+    {% if active %}
     <div class="progress" role="progressbar" aria-label="Avanzamento della ricerca" aria-valuemin="0"
          aria-valuemax="{{ job_sources|length }}" aria-valuenow="{{ finished }}">
       <span style="width: {{ (100 * finished / (job_sources|length or 1))|round|int }}%"></span></div>
-    {% if active %}<p class="muted">Pagina in aggiornamento in tempo reale: puoi chiuderla, la ricerca continua.</p>{% endif %}
+    <p class="muted">Pagina in aggiornamento in tempo reale: puoi chiuderla, la ricerca continua.</p>
+    {% endif %}
     <details {{ "open" if active or job_sources|selectattr("status", "equalto", "failed")|list }}>
       <summary>Dettaglio per fonte</summary>
       <p class="muted">creata {{ job.created_at }} UTC
@@ -37,6 +39,8 @@
       {% endif %}
     </div>
   </section>
+
+  {% if diff %}{% include "_compare.html" %}{% endif %}
 
   {% if people %}
   {% set domain = c.domain %}

@@ -37,9 +37,9 @@
   });
 })();
 
-// ---- ricerca tra le persone trovate ---------------------------------------------------------------------
-// Il campo sta fuori dal contenitore aggiornato dagli eventi del server: il filtro si riapplica a ogni
-// aggiornamento, cosi' il testo cercato resta mentre arrivano nuovi nomi. Parole multiple = tutte presenti;
+// ---- ricerca e filtri dentro i risultati ----------------------------------------------------------------
+// I campi stanno fuori dal contenitore aggiornato dagli eventi del server: il filtro si riapplica a ogni
+// aggiornamento, cosi' il testo cercato resta mentre arrivano nuovi risultati. Parole multiple = tutte presenti;
 // maiuscole e accenti ignorati ("fabio" trova "Fabio", "nicolo" trova "Nicolò").
 function normalizeText(s) {
   return String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -48,30 +48,70 @@ function matchesQuery(text, query) {
   const hay = normalizeText(text);
   return normalizeText(query).split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
 }
+// [categoria dei filtri in alto, elementi cercabili]
+const RESULT_GROUPS = [
+  ["persone", "#job-body table.people tr"],
+  ["email", "#emails table.emails tr"],
+  ["org", '.job-cat[data-cat="org"] .finding'],
+  ["file", '.job-cat[data-cat="file"] .finding'],
+  ["file", "#files table.findings tr"],
+];
+const LEVELS = { low: 0, medium: 1, high: 2 };
+
+function itemText(item) {
+  if (item.dataset && item.dataset.search) return item.dataset.search;
+  return [...item.cells].filter((c) => !(c.classList && c.classList.contains("no-search")))
+    .map((c) => c.textContent).join(" ");
+}
+// ricerca per testo, livello (gravita' o affidabilita') e novita' rispetto alla ricerca di confronto
 function applyPeopleFilter() {
   const box = document.getElementById("people-search-box");
   const input = document.getElementById("people-search");
   if (!box || !input) return;
-  const rows = [...document.querySelectorAll("#job-body table.people tr")].filter((r) => r.querySelector("td"));
-  box.hidden = rows.length === 0;
   const query = input.value;
+  const select = document.getElementById("level-filter");
+  const minimum = select && select.value !== "all" ? LEVELS[select.value] : null;
+  const onlyNew = document.getElementById("only-new");
+  const newBox = document.getElementById("only-new-box");
+  if (newBox) newBox.hidden = !document.querySelector("#compare-select[data-active]");
+  const newest = Boolean(onlyNew && onlyNew.checked && newBox && !newBox.hidden);
+  const filtering = Boolean(query.trim()) || minimum !== null || newest;
+  let total = 0;
   let shown = 0;
-  for (const row of rows) {
-    const ok = matchesQuery([...row.cells].slice(1).map((c) => c.textContent).join(" "), query);
-    row.hidden = !ok;
-    if (ok) shown += 1;
+  let people = 0;
+  let present = 0;
+  for (const [category, selector] of RESULT_GROUPS) {
+    for (const item of document.querySelectorAll(selector)) {
+      if (!item.dataset?.search && !item.querySelector("td")) continue; // riga di intestazione
+      const data = item.dataset || {};
+      const ok = matchesQuery(itemText(item), query)
+        && (minimum === null || !data.level || LEVELS[data.level] >= minimum)
+        && (!newest || data.new === "1");
+      item.hidden = !ok;
+      present += 1;
+      if (jobFilter !== "all" && jobFilter !== category) continue;
+      total += 1;
+      if (category === "persone") people += 1;
+      if (ok) shown += 1;
+    }
   }
+  box.hidden = present === 0;
   const count = document.getElementById("people-search-count");
   if (count) {
-    count.textContent = query.trim()
-      ? `${shown} di ${rows.length} persone` + (shown < rows.length ? " (le spuntate nascoste restano selezionate)" : "")
-      : `${rows.length} persone`;
+    const word = people === total ? "persone" : "risultati";
+    count.textContent = filtering
+      ? `${shown} di ${total} ${word}` + (shown < total && people ? " (le persone spuntate nascoste restano selezionate)" : "")
+      : `${total} ${word}`;
   }
 }
 document.addEventListener("DOMContentLoaded", () => {
   const input = document.getElementById("people-search");
   if (!input) return;
   input.addEventListener("input", applyPeopleFilter);
+  for (const id of ["level-filter", "only-new"]) {
+    const control = document.getElementById(id);
+    if (control) control.addEventListener("change", applyPeopleFilter);
+  }
   input.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { input.value = ""; applyPeopleFilter(); }
   });
@@ -127,12 +167,7 @@ function applyJobFilter() {
   for (const block of document.querySelectorAll(".job-cat")) {
     block.hidden = jobFilter !== "all" && block.dataset.cat !== jobFilter;
   }
-  // la ricerca tra le persone ha senso solo quando le persone sono visibili (classe separata da `hidden`,
-  // che e' gestito da applyPeopleFilter in base al numero di righe)
-  const searchBox = document.getElementById("people-search-box");
-  if (searchBox) {
-    searchBox.classList.toggle("job-filter-hide", jobFilter !== "all" && jobFilter !== "persone");
-  }
+  applyPeopleFilter(); // il conteggio dipende dalla categoria scelta
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -175,6 +210,34 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 });
+// dopo "Genera le email" si passa alle email: con il filtro su "Persone" il risultato resterebbe nascosto
+document.addEventListener("htmx:afterSettle", (e) => {
+  const req = e.detail.requestConfig;
+  if (!req || req.verb !== "post" || !/^\/jobs\/\d+\/emails$/.test(req.path) || !e.detail.xhr
+      || e.detail.xhr.status !== 200) return;
+  if (jobFilter !== "all") jobFilter = "email";
+  jobFilterWanted = null;
+  applyJobFilter();
+  document.getElementById("emails").scrollIntoView({ block: "start" });
+});
+
+// confronto tra ricerche (il menu' sta nel contenitore aggiornato: si ascolta sul documento)
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "compare-select") return;
+  const url = new URL(location.href);
+  url.searchParams.set("compare", e.target.value);
+  location.href = url.toString();
+});
+// escludere o rimettere una persona cambia anche la tabella delle email
+document.addEventListener("htmx:afterSettle", (e) => {
+  const req = e.detail.requestConfig;
+  if (!req || req.verb !== "post" || !/^\/people\/\d+\/exclude$/.test(req.path)) return;
+  const job = location.pathname.match(/^\/jobs\/(\d+)/);
+  if (job && document.querySelector("#emails table.emails")) {
+    window.htmx.ajax("GET", `/jobs/${job[1]}/emails`, "#emails");
+  }
+});
+
 // htmx di default ignora le risposte di errore: i messaggi (400, 403, 409) vanno mostrati all'utente
 document.addEventListener("htmx:beforeSwap", (e) => {
   if (![400, 403, 409].includes(e.detail.xhr.status)) return;

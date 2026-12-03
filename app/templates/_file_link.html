@@ -1,0 +1,3 @@
+{# indirizzo di un file trovato: cliccabile solo se http/https (arriva da fonti pubbliche non fidate) #}
+{% if f.url.lower().startswith(("http://", "https://")) %}<a class="file-url" href="{{ f.url }}" target="_blank" rel="noopener noreferrer" title="Apre il file dal suo server in una nuova scheda"><code>{{ f.url }}</code></a>
+{%- else %}<code class="muted file-url">{{ f.url }}</code>{% endif %}
