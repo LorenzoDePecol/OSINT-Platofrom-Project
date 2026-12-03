@@ -70,12 +70,12 @@ def test_initial_selection():
 
 def test_page_and_routes():
     cid = _company("acme.it")
-    page = client.get(f"/companies/{cid}").text
+    page = client.get(f"/companies/{cid}/search").text
     assert "Seleziona tutte" in page and "Solo passive" in page and 'value="demo"' not in page
     r = client.post(f"/companies/{cid}/jobs", data={"sources": ["demo"]})
     assert r.status_code == 400 and "fittizi" in r.text
     assert client.post("/source-presets", data={"preset_name": "Mio", "sources": ["dorks"]}).status_code == 200
-    assert "Mio" in client.get(f"/companies/{cid}").text
+    assert "Mio" in client.get(f"/companies/{cid}/search").text
     assert client.post("/source-presets", data={"preset_name": "Vuoto"}).status_code == 400
     assert client.post("/source-presets/delete", data={"preset_name": "Mio"}).status_code == 200
     assert client.post("/source-presets/delete", data={"preset_name": "Mio"}).status_code == 404
@@ -84,5 +84,5 @@ def test_page_and_routes():
 def test_last_job_selection_is_restored():
     cid = _company("acme.example")
     client.post(f"/companies/{cid}/jobs", data={"sources": ["demo", "github"]})
-    page = client.get(f"/companies/{cid}").text
+    page = client.get(f"/companies/{cid}/search").text
     assert '["demo", "github"]' in page or '[&#34;demo&#34;' in page or '"demo", "github"' in page

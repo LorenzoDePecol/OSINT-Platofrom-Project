@@ -1,107 +1,67 @@
 {% extends "base.html" %}
+{% set section = "companies" %}
 {% block title %}{{ c.name }} - OSINT Platform{% endblock %}
 {% block content %}
-<p><a href="/">&larr; Tutti i profili</a></p>
-<section>
-  <h2>{{ c.name }} <span class="muted">{{ c.domain }}</span></h2>
-  <p class="muted">Sito: <a href="{{ c.website }}" target="_blank" rel="noopener noreferrer">{{ c.website }}</a>
-    &middot; Autorizzazione:
-    {% if c.authorized %}<span class="ok">confermata</span>{% if c.auth_note %} ({{ c.auth_note }}){% endif %}
-    {% else %}<span class="err">non confermata</span>{% endif %}</p>
-  {% if c.notes %}<p>{{ c.notes }}</p>{% endif %}
-  <details>
-    <summary>Modifica profilo</summary>
-    <form hx-post="/companies/{{ c.id }}/edit" hx-target="#edit-msg">
-      {% include "_company_form.html" %}
-      <button>Salva</button>
-      <div id="edit-msg"></div>
-    </form>
-    <form method="post" action="/companies/{{ c.id }}/data/delete"
-          onsubmit="return confirm('Eliminare tutti i job, le persone e le email di {{ c.name|e }}? Il profilo resta.')">
-      <button class="danger">Elimina i dati raccolti (il profilo resta)</button>
-    </form>
-    <form method="post" action="/companies/{{ c.id }}/delete"
-          onsubmit="return confirm('Eliminare il profilo {{ c.name|e }} e tutti i suoi dati?')">
-      <button class="danger">Elimina profilo</button>
-    </form>
-    <p class="muted"><a href="/audit?company_id={{ c.id }}">Registro delle attivit&agrave; di questo profilo</a></p>
-  </details>
-</section>
+<p><a href="/companies">&larr; Tutte le aziende</a></p>
+<div class="page-head">
+  <div>
+    <h1>{{ c.name }}</h1>
+    <p class="muted">{{ c.domain }} · <a href="{{ c.website }}" target="_blank" rel="noopener noreferrer">{{ c.website }}</a></p>
+    <p>Autorizzazione:
+      {% if c.authorized %}<span class="badge st-done">confermata</span>{% if c.auth_note %} <span class="muted">{{ c.auth_note }}</span>{% endif %}
+      {% else %}<span class="badge st-failed">non confermata</span>{% endif %}</p>
+  </div>
+  <a class="btn" href="/companies/{{ c.id }}/search">Nuova ricerca</a>
+</div>
+{% if c.notes %}<p>{{ c.notes }}</p>{% endif %}
+{% if msg %}<p class="note" role="status">{{ msg }}</p>{% endif %}
 
 <section>
-  <h2>Nuovo job di ricerca</h2>
-  <form hx-post="/companies/{{ c.id }}/jobs" hx-target="#job-msg"
-        x-data='{ sel: {{ selected|tojson }}, all: {{ sources|rejectattr("missing")|rejectattr("group", "equalto", "test")|map(attribute="name")|list|tojson }} }'>
-    <fieldset><legend>Fonti</legend>
-      <div class="row presets">
-        <button type="button" class="mini secondary" @click="sel = [...all]">Seleziona tutte</button>
-        <button type="button" class="mini secondary" @click="sel = []">Nessuna</button>
-        {% for p in builtin_presets %}
-        <button type="button" class="mini" @click='sel = {{ p.sources|tojson }}'
-                title="{{ p.sources|join(', ') }}">{{ p.name }}</button>
-        {% endfor %}
-        {% for p in user_presets %}
-        <span class="preset-user">
-          <button type="button" class="mini" @click='sel = {{ p.sources|tojson }}'
-                  title="{{ p.sources|join(', ') }}">&#9733; {{ p.name }}</button>
-          <button type="button" class="mini danger" hx-post="/source-presets/delete" hx-target="#job-msg"
-                  hx-vals='{{ {"preset_name": p.name}|tojson }}' hx-confirm="Eliminare il preset {{ p.name }}?"
-                  aria-label="Elimina il preset {{ p.name }}">&times;</button>
-        </span>
-        {% endfor %}
-      </div>
-      {% for gid, glabel in groups %}
-      {% set group_sources = sources|selectattr("group", "equalto", gid)|list %}
-      {% if group_sources %}
-      <p class="muted group-label">{{ glabel }}</p>
-      {% for s in group_sources %}
-      <label class="inline"><input type="checkbox" name="sources" value="{{ s.name }}" x-model="sel"
-        {{ "disabled" if s.missing }}> {{ s.label }}{% if s.missing %} <span class="muted">({{ s.missing }})</span>{% endif %}</label>
-      {% endfor %}
-      {% endif %}
-      {% endfor %}
-      <div class="row presets">
-        <input name="preset_name" placeholder="Nome del preset" maxlength="40" @keydown.enter.prevent aria-label="Nome del nuovo preset">
-        <button type="button" class="mini secondary" hx-post="/source-presets" hx-target="#job-msg"
-                hx-include="closest form" :disabled="!sel.length">Salva selezione come preset</button>
-      </div>
-    </fieldset>
-    <p class="muted">Motore per i dork: <b>{{ engine_label }}</b> (<a href="/settings">cambia</a>)</p>
-    <button {{ "disabled" if not c.authorized }} :disabled="{{ "true" if not c.authorized else "!sel.length" }}">Avvia job</button>
-    <div id="job-msg"></div>
-    {% if not c.authorized %}<p class="err">Conferma l'autorizzazione nel profilo per abilitare i job.</p>{% endif %}
-  </form>
-</section>
-<section>
-  <h2>Storico job</h2>
-  {% if msg %}<p class="ok" role="status">{{ msg }}</p>{% endif %}
+  <h2>Storico delle ricerche</h2>
   {% if jobs %}
   <form method="post" action="/companies/{{ c.id }}/jobs/delete" x-data="{ n: 0 }"
         @change="n = $root.querySelectorAll('input[name=job_ids]:checked').length"
-        onsubmit="return confirm('Eliminare i job selezionati con persone ed email? Non si può annullare.')">
-  <table>
-    <tr><th><input type="checkbox" title="Seleziona tutti" aria-label="Seleziona tutti i job"
-                   @change="$root.querySelectorAll('input[name=job_ids]').forEach(i => i.checked = $event.target.checked)"></th>
-        <th>#</th><th>Stato</th><th>Fonti</th><th>Persone</th><th>Creato (UTC)</th></tr>
-    {% for j in jobs %}
-    <tr>
-      <td><input type="checkbox" name="job_ids" value="{{ j.id }}" aria-label="Seleziona il job {{ j.id }}"></td>
-      <td><a href="/jobs/{{ j.id }}">#{{ j.id }}</a></td>
-      <td><span class="badge st-{{ j.status }}">{{ status_label[j.status] }}</span></td>
-      <td>{{ j.sources.replace(",", ", ") }}</td><td>{{ j.found }}</td><td>{{ j.created_at }}</td>
-    </tr>
-    {% endfor %}
-  </table>
-  <p class="row">
-    <button class="danger" :disabled="!n" x-text="n ? 'Elimina i ' + n + ' selezionati' : 'Elimina selezionati'">Elimina selezionati</button>
-    <label class="inline"><input type="checkbox" name="force" value="1"> anche quelli in corso o bloccati (vengono annullati)</label>
-  </p>
+        onsubmit="return confirm('Eliminare le ricerche selezionate con persone ed email? Non si può annullare.')">
+    {% with rows = jobs, with_company = false, select = true %}{% include "_jobs_table.html" %}{% endwith %}
+    <div class="row">
+      <button class="danger" :disabled="!n" x-text="n ? 'Elimina le ' + n + ' selezionate' : 'Elimina selezionate'">Elimina selezionate</button>
+      <label class="inline"><input type="checkbox" name="force" value="1"> anche quelle in corso o bloccate (vengono annullate)</label>
+    </div>
   </form>
-  <p><b><a href="/companies/{{ c.id }}/report">Report di esposizione per l'azienda</a></b>
-    <span class="muted">(stampabile in PDF; persone aggregate per area)</span></p>
-  <p>Esporta tutti i job del profilo: <a href="/companies/{{ c.id }}/export.csv">CSV</a> &middot;
-    <a href="/companies/{{ c.id }}/export.json">JSON</a>
-    <span class="muted">(contiene dati personali: conservalo solo per la durata dell'incarico)</span></p>
-  {% else %}<p class="muted">Nessun job eseguito.</p>{% endif %}
+  {% else %}<p class="muted">Nessuna ricerca eseguita.</p>{% endif %}
+</section>
+
+{% if jobs %}
+<section>
+  <h2>Report ed esportazione</h2>
+  <div class="row">
+    <a class="btn" href="/companies/{{ c.id }}/report">Report di esposizione</a>
+    <a class="btn secondary" href="/companies/{{ c.id }}/export.csv">Foglio di calcolo (CSV)</a>
+    <a class="btn secondary" href="/companies/{{ c.id }}/export.json">JSON</a>
+  </div>
+  <p class="muted">I file esportati contengono dati personali: conservali solo per la durata dell'incarico.</p>
+</section>
+{% endif %}
+
+<section>
+  <details>
+    <summary>Modifica o elimina il profilo</summary>
+    <form class="narrow" hx-post="/companies/{{ c.id }}/edit" hx-target="#edit-msg">
+      {% include "_company_form.html" %}
+      <button>Salva modifiche</button>
+      <div id="edit-msg" aria-live="polite"></div>
+    </form>
+    <div class="actions">
+      <form method="post" action="/companies/{{ c.id }}/data/delete"
+            onsubmit="return confirm('Eliminare tutte le ricerche, le persone e le email di {{ c.name|e }}? Il profilo resta.')">
+        <button class="danger">Elimina i dati raccolti (il profilo resta)</button>
+      </form>
+      <form method="post" action="/companies/{{ c.id }}/delete"
+            onsubmit="return confirm('Eliminare il profilo {{ c.name|e }} e tutti i suoi dati?')">
+        <button class="danger">Elimina profilo</button>
+      </form>
+    </div>
+    <p class="muted"><a href="/audit?company_id={{ c.id }}">Registro delle attivit&agrave; di questo profilo</a></p>
+  </details>
 </section>
 {% endblock %}

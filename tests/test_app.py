@@ -18,14 +18,14 @@ def test_health_and_sw():
 
 
 def test_empty_index():
-    r = client.get("/")
+    r = client.get("/companies")
     assert r.status_code == 200 and "Nessun profilo" in r.text
 
 
 def test_create_and_list():
     r = _create("https://www.Acme.example/team")
     assert r.status_code == 200 and r.headers["HX-Redirect"].startswith("/companies/")
-    page = client.get("/")
+    page = client.get("/companies")
     assert "acme.example" in page.text and "Acme" in page.text
 
 
@@ -63,7 +63,7 @@ def test_job_flow_in_app():
     r = client.post(f"/companies/{cid}/jobs", data={"sources": ["demo"]})
     jid = r.headers["HX-Redirect"].rsplit("/", 1)[1]  # il job e' gia' finito (BackgroundTasks)
     page = client.get(f"/jobs/{jid}").text
-    assert "completato" in page and "Rossi" in page and "hx-trigger" not in page
+    assert "completata" in page and "Rossi" in page and "hx-trigger" not in page
     assert f"/jobs/{jid}" in client.get(f"/companies/{cid}").text  # storico
     r = client.post(f"/jobs/{jid}/rerun", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] != f"/jobs/{jid}"

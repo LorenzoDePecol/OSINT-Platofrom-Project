@@ -13,7 +13,7 @@
     valide via SMTP {{ counts.valid }}
     {% if reserved %}&middot; <b>dominio riservato (RFC 2606): MX e SMTP sono simulati</b>{% endif %}</p>
 
-  <table class="emails">
+  <div class="scroll"><table class="emails">
     <tr><th>Persona</th><th>Email</th><th>Formato</th><th>Sintassi</th><th>MX</th><th>SMTP</th>
         <th>Gravatar</th><th>Affidabilità</th><th>Stato</th><th></th></tr>
     {% for e in emails %}
@@ -35,7 +35,7 @@
       </td>
     </tr>
     {% endfor %}
-  </table>
+  </table></div>
 
   <div class="card">
     <h3>Verifica SMTP <span class="badge">opt-in</span></h3>
@@ -57,10 +57,10 @@
     <button class="secondary" hx-post="/jobs/{{ job.id }}/emails/gravatar" hx-target="#emails"
             {{ "disabled" if grav_checking }}>{{ "Controllo in corso..." if grav_checking else "Controlla su Gravatar" }}</button>
   </div>
-  <p>Esporta questo job:
+  <p>Esporta questa ricerca:
     <a href="/jobs/{{ job.id }}/export.csv">CSV</a> &middot; <a href="/jobs/{{ job.id }}/export.json">JSON</a>
     <span class="muted">(le email scartate sono escluse)</span></p>
 {% else %}
-  <p class="muted">Seleziona le persone e i formati qui sopra, poi "Genera e salva email".</p>
+  <p class="muted">Seleziona le persone e i formati qui sopra, poi "Genera le email".</p>
 {% endif %}
 </div>

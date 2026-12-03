@@ -1,9 +1,9 @@
-<h2>Dipendenti trovati ({{ people|length }})</h2>
-<form hx-post="/jobs/{{ job.id }}/emails" hx-target="#emails" x-data>
+<h2>Persone trovate ({{ people|length }})</h2>
+<form class="people-form" hx-post="/jobs/{{ job.id }}/emails" hx-target="#emails" x-data>
   <table class="people">
     <tr><th><input type="checkbox" checked title="Seleziona tutti quelli visibili"
                    @change="$root.querySelectorAll('input[name=person_ids]').forEach(i => { if (!i.closest('tr').hidden) i.checked = $event.target.checked })"></th>
-        <th>Nome</th><th>Ruolo</th><th>Area</th><th>Fonti</th><th>Confidenza</th><th>Email pubblica</th></tr>
+        <th>Nome</th><th>Ruolo</th><th>Area</th><th>Trovata su</th><th>Quanto è sicuro</th><th>Email pubblica</th></tr>
     {% for p in people %}
     <tr><td>{% if not active %}<input type="checkbox" name="person_ids" value="{{ p.id }}" checked>{% endif %}</td>
         <td>{% if p.url %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.first }} {{ p.last }}</a>{% else %}{{ p.first }} {{ p.last }}{% endif %}</td>
@@ -17,7 +17,8 @@
     {% endfor %}
   </table>
   {% if not active %}
-  <fieldset><legend>Formati email</legend>
+  <h3>Ricava gli indirizzi email delle persone selezionate</h3>
+  <fieldset><legend>Come potrebbero essere fatti</legend>
     {% if c.email_pattern %}<p class="muted">Formato del profilo ({{ "scelto a mano" if c.email_pattern_source == "manual" else "dedotto" }}):
       <b>{{ c.email_pattern }}</b>. Puoi aggiungerne altri.</p>{% endif %}
     {% for f in patterns %}
@@ -26,7 +27,7 @@
   </fieldset>
   <label class="inline"><input type="checkbox" name="variants" value="1"> Anche varianti del nome
     <span class="muted">(nome composto, cognome doppio o senza particella, diminutivi)</span></label>
-  <label class="inline"><input type="checkbox" name="check_mx" value="1" checked> Verifica MX del dominio</label>
-  <button>Genera e salva email</button>
+  <label class="inline"><input type="checkbox" name="check_mx" value="1" checked> Controlla che il dominio riceva posta (MX)</label>
+  <button>Genera le email</button>
   {% endif %}
 </form>

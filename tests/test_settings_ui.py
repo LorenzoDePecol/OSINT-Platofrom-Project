@@ -68,9 +68,9 @@ def test_test_endpoint_not_configured_and_error_has_no_key(monkeypatch):
 def test_company_page_shows_active_engine():
     resp = client.post("/companies", data={"name": "A", "domain": "a.example", "authorized": "1"})
     cid = resp.headers["HX-Redirect"].rsplit("/", 1)[1]
-    assert "DuckDuckGo" in client.get(f"/companies/{cid}").text
+    assert "DuckDuckGo" in client.get(f"/companies/{cid}/search").text
     client.post("/settings/engine/brave", data={"api_key": "k"})
-    assert "Brave Search API" in client.get(f"/companies/{cid}").text
+    assert "Brave Search API" in client.get(f"/companies/{cid}/search").text
 
 
 def test_source_api_keys_never_echoed(monkeypatch):

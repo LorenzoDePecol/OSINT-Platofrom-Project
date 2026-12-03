@@ -82,6 +82,7 @@ document.addEventListener("DOMContentLoaded", () => {
 // La barra sta fuori dal contenitore aggiornato in tempo reale, quindi il filtro scelto resta mentre
 // arrivano nuovi risultati (si riapplica a ogni aggiornamento SSE e dopo ogni swap di HTMX).
 let jobFilter = "all";
+let jobFilterWanted = null; // sezione chiesta dal menù (?view=...), finché non ha contenuti
 
 function countRows(selector) {
   return [...document.querySelectorAll(selector)].filter((r) => r.querySelector("td")).length;
@@ -90,8 +91,9 @@ function countRows(selector) {
 function jobCounts() {
   return {
     persone: countRows('.job-cat[data-cat="persone"] table.people tr'),
-    file: countRows('.job-cat[data-cat="file"] table.findings tr'),
-    org: countRows('.job-cat[data-cat="org"] table.findings tr'),
+    file: countRows('.job-cat[data-cat="file"] table.findings tr')
+      + document.querySelectorAll('.job-cat[data-cat="file"] .finding').length,
+    org: document.querySelectorAll('.job-cat[data-cat="org"] .finding').length,
     email: countRows('#emails table.emails tr'),
   };
 }
@@ -103,6 +105,11 @@ function applyJobFilter() {
   const total = counts.persone + counts.file + counts.org + counts.email;
   bar.hidden = total === 0;
 
+  // la sezione chiesta dal menù si applica appena ha contenuti (durante una ricerca possono arrivare dopo)
+  if (jobFilterWanted && counts[jobFilterWanted] > 0) {
+    jobFilter = jobFilterWanted;
+    jobFilterWanted = null;
+  }
   // la categoria filtrata non ha piu' contenuti (es. dopo un aggiornamento): torna a "Tutto"
   if (jobFilter !== "all" && counts[jobFilter] === 0) jobFilter = "all";
 
@@ -135,12 +142,50 @@ document.addEventListener("DOMContentLoaded", () => {
     const chip = e.target.closest(".chip");
     if (!chip) return;
     jobFilter = chip.dataset.filter;
+    jobFilterWanted = null;
     applyJobFilter();
   });
+  if (bar.dataset.initial && bar.dataset.initial !== "all") jobFilterWanted = bar.dataset.initial;
   applyJobFilter();
 });
 // dopo ogni aggiornamento di HTMX (es. tabella email) riapplica il filtro corrente
 document.addEventListener("htmx:afterSettle", () => { if (window.applyJobFilter) applyJobFilter(); });
 window.applyJobFilter = applyJobFilter;
+
+// ---- tema chiaro/scuro, cambio di ricerca, messaggi di errore --------------------------------------------
+document.addEventListener("DOMContentLoaded", () => {
+  const toggle = document.getElementById("theme-toggle");
+  if (toggle) {
+    const root = document.documentElement;
+    const label = () => {
+      toggle.textContent = root.dataset.theme === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro";
+    };
+    toggle.addEventListener("click", () => {
+      root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+      try { localStorage.setItem("theme", root.dataset.theme); } catch (e) { /* preferenza non salvata */ }
+      label();
+    });
+    label();
+  }
+  const switcher = document.getElementById("job-switcher");
+  if (switcher) {
+    switcher.addEventListener("change", () => {
+      const view = switcher.dataset.view;
+      location.href = `/jobs/${switcher.value}` + (view ? `?view=${view}` : "");
+    });
+  }
+});
+// htmx di default ignora le risposte di errore: i messaggi (400, 403, 409) vanno mostrati all'utente
+document.addEventListener("htmx:beforeSwap", (e) => {
+  if (![400, 403, 409].includes(e.detail.xhr.status)) return;
+  if (["emails", "files"].includes(e.detail.target.id)) { // qui lo scambio cancellerebbe la tabella
+    const box = document.createElement("div");
+    box.innerHTML = e.detail.serverResponse;
+    window.alert(box.textContent);
+    return;
+  }
+  e.detail.shouldSwap = true;
+  e.detail.isError = false;
+});
 
 if (typeof module !== "undefined") module.exports = { normalizeText, matchesQuery };

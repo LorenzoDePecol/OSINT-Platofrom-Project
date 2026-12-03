@@ -28,6 +28,7 @@ from . import (
     files,
     jobs,
     ner,
+    overview,
     report,
     retention,
     scoring,
@@ -63,6 +64,10 @@ app = FastAPI(title="OSINT Platform", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
 templates.env.filters["conf_level"] = scoring.level
+# stati al femminile: nell'interfaccia si parla di "ricerca" e di "fonte"
+UI_STATUS = {"pending": "in attesa", "running": "in corso", "done": "completata",
+             "failed": "non riuscita", "cancelled": "annullata", "skipped": "saltata"}
+VIEW_SECTION = {"persone": "people", "email": "people", "org": "exposure", "file": "exposure"}
 
 
 def _company_or_404(company_id: int):
@@ -94,10 +99,22 @@ def service_worker():
 # ---- profili azienda -------------------------------------------------------
 
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request):
-    return templates.TemplateResponse(request, "companies.html",
-                                      {"companies": companies.list_companies(), "msg": request.query_params.get("msg", ""),
-                                       "patterns": list(emailgen.PATTERNS)})
+def home(request: Request):
+    return templates.TemplateResponse(request, "home.html", {
+        "totals": overview.totals(), "recent": overview.all_jobs(limit=5), "status_label": UI_STATUS})
+
+
+@app.get("/companies", response_class=HTMLResponse)
+def company_list(request: Request):
+    return templates.TemplateResponse(request, "companies.html", {
+        "companies": companies.list_companies(), "stats": overview.company_stats(),
+        "msg": request.query_params.get("msg", "")})
+
+
+# dichiarata prima di /companies/{company_id}
+@app.get("/companies/new", response_class=HTMLResponse)
+def new_company(request: Request):
+    return templates.TemplateResponse(request, "company_new.html", {"patterns": list(emailgen.PATTERNS)})
 
 
 @app.post("/companies", response_class=HTMLResponse)
@@ -117,7 +134,7 @@ def create_company(
     except companies.ProfileError as e:
         return _error(str(e))
     audit.log("company_created", companies.get_company(cid), _auth_detail(bool(authorized), auth_note))
-    # HX-Redirect: htmx porta l'utente alla pagina del profilo appena creato
+    # HX-Redirect: htmx porta l'utente alla nuova ricerca (o al profilo, se manca l'autorizzazione)
     return HTMLResponse("", headers={"HX-Redirect": f"/companies/{cid}"})
 
 
@@ -128,10 +145,21 @@ def company_detail(request: Request, company_id: int):
     return templates.TemplateResponse(
         request, "company.html",
         {"c": c, "patterns": list(emailgen.PATTERNS), "msg": request.query_params.get("msg", ""),
-         "jobs": history, "status_label": jobs.STATUS_LABEL,
-         "engine_label": _engine_label(engines.active_engine_id()),
+         "jobs": [{**dict(j), "kind": overview.search_kind(j["sources"])} for j in history],
+         "status_label": UI_STATUS},
+    )
+
+
+@app.get("/companies/{company_id}/search", response_class=HTMLResponse)
+def new_search(request: Request, company_id: int):
+    c = _company_or_404(company_id)
+    history = jobs.list_jobs(company_id)
+    presets = sourcesets.builtin_presets(c["domain"])
+    return templates.TemplateResponse(
+        request, "search.html",
+        {"c": c, "engine_label": _engine_label(engines.active_engine_id()),
          "groups": sourcesets.GROUPS, "sources": sourcesets.available(c["domain"]),
-         "builtin_presets": sourcesets.builtin_presets(c["domain"]), "user_presets": sourcesets.user_presets(),
+         "presets": {p["name"]: p["sources"] for p in presets}, "user_presets": sourcesets.user_presets(),
          "selected": sourcesets.initial_selection(c["domain"], history[0]["sources"] if history else None)},
     )
 
@@ -167,7 +195,7 @@ def delete_company(company_id: int, force: bool = Form(False)):
         retention.delete_company(company_id, force=force)
     except retention.RetentionError as e:
         return _error(str(e), 409)
-    return RedirectResponse("/", status_code=303)
+    return RedirectResponse("/companies", status_code=303)
 
 
 def _done(url: str, deleted: int, skipped: int) -> RedirectResponse:
@@ -184,7 +212,7 @@ def delete_companies(company_ids: list[int] = Form(default=[]), force: bool = Fo
             deleted += retention.delete_company(cid, force=force)
         except retention.RetentionError:
             skipped += 1
-    return _done("/", deleted, skipped)
+    return _done("/companies", deleted, skipped)
 
 
 @app.post("/companies/{company_id}/jobs/delete")
@@ -219,6 +247,55 @@ def _auth_detail(authorized: bool, note: str) -> str:
     return f"autorizzazione {'confermata' if authorized else 'NON confermata'}" + (f" ({note})" if note else "")
 
 
+# ---- sezioni del menù --------------------------------------------------------------------------
+
+@app.get("/searches", response_class=HTMLResponse)
+def search_list(request: Request):
+    return templates.TemplateResponse(request, "searches.html", {
+        "jobs": overview.all_jobs(), "status_label": UI_STATUS, "msg": request.query_params.get("msg", "")})
+
+
+@app.get("/searches/new", response_class=HTMLResponse)
+def choose_company(request: Request):
+    return templates.TemplateResponse(request, "search_choose.html", {"companies": companies.list_companies()})
+
+
+@app.post("/searches/delete")
+def delete_searches(job_ids: list[int] = Form(default=[]), force: bool = Form(False)):
+    deleted = skipped = 0
+    for jid in job_ids:
+        if jobs.get_job(jid) is None:
+            continue
+        try:
+            deleted += retention.delete_job(jid, force=force)
+        except retention.RetentionError:
+            skipped += 1
+    return _done("/searches", deleted, skipped)
+
+
+def _latest_results(request: Request, section: str, view: str):
+    job_id = overview.latest_job_with(section)
+    if job_id is None:
+        return templates.TemplateResponse(request, "no_results.html", {"section": section})
+    return RedirectResponse(f"/jobs/{job_id}?view={view}", status_code=303)
+
+
+@app.get("/people", response_class=HTMLResponse)
+def people_section(request: Request):
+    return _latest_results(request, "people", "persone")
+
+
+@app.get("/exposure", response_class=HTMLResponse)
+def exposure_section(request: Request):
+    return _latest_results(request, "exposure", "org")
+
+
+@app.get("/reports", response_class=HTMLResponse)
+def report_list(request: Request):
+    return templates.TemplateResponse(request, "reports.html", {
+        "companies": companies.list_companies(), "stats": overview.company_stats()})
+
+
 # ---- job di ricerca ---------------------------------------------------------
 
 def _job_or_404(job_id: int):
@@ -244,9 +321,10 @@ def _job_context(job) -> dict:
         "finding_kind": jobs.FINDING_KIND,
         "file_kinds": jobs.FILE_KINDS,
         "job_sources": jobs.job_sources(job["id"]),
-        "source_label": {n: s.label for n, s in REGISTRY.items()},
+        "source_label": {n: sourcesets.title(n) for n in REGISTRY},
+        "advice": report.RECOMMENDATIONS,
         "active": job["status"] in jobs.ACTIVE,
-        "status_label": jobs.STATUS_LABEL,
+        "status_label": UI_STATUS,
         "patterns": list(emailgen.PATTERNS),
     }
 
@@ -293,9 +371,11 @@ def delete_source_preset(preset_name: str = Form(...)):
 
 
 @app.get("/jobs/{job_id}", response_class=HTMLResponse)
-def job_detail(request: Request, job_id: int):
+def job_detail(request: Request, job_id: int, view: str = ""):
     job = _job_or_404(job_id)
     ctx = _job_context(job)
+    view = view if view in VIEW_SECTION else ""
+    ctx.update(view=view, section=VIEW_SECTION.get(view, "searches"), all_jobs=overview.all_jobs())
     ctx.update(emails=emails.job_emails(job_id), msg="", checking=emails.checking(job_id),
                state_label=emails.STATE_LABEL, smtp_label=emails.SMTP_LABEL, smtp_max=emails.smtp_max(),
                reliability=emails.reliability(job_id), grav_checking=emails.grav_checking(job_id),
@@ -641,7 +721,7 @@ async def save_retention(request: Request):
 @app.post("/settings/retention/purge", response_class=HTMLResponse)
 def purge_now():
     n = retention.purge("manuale")
-    return HTMLResponse(f"<p class='ok'>Cancellati {n['jobs']} job ({n['people']} persone), {n['cache']} ricerche"
+    return HTMLResponse(f"<p class='ok'>Cancellati {n['jobs']} job ({n['people']} persone), {n['cache']} risultati"
                         f" in cache, {n['audit']} righe di registro.</p>")
 
 

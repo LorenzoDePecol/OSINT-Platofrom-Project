@@ -25,7 +25,7 @@ def exists(jid):
 
 def test_dashboard_has_checkboxes_and_bulk_form():
     a = company()
-    page = client.get("/").text
+    page = client.get("/companies").text
     assert 'action="/companies/delete"' in page and f'name="company_ids" value="{a}"' in page
 
 
@@ -74,7 +74,7 @@ def test_single_job_delete_of_running_job_needs_force():
     r = client.post(f"/jobs/{jid}/delete", data={"force": "1"}, follow_redirects=False)
     assert r.status_code == 303 and not exists(jid)
     page = client.get(f"/jobs/{make_job(cid, 'running')}").text
-    assert "annullandolo" in page and 'name="force"' in page
+    assert "annullandola" in page and 'name="force"' in page
 
 
 def test_deleting_removes_people_emails_and_findings():

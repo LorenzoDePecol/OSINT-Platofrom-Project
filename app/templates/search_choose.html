@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% set section = "searches" %}
+{% block title %}Nuova ricerca - OSINT Platform{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Nuova ricerca</h1><p class="muted">Su quale azienda vuoi cercare?</p></div></div>
+{% if companies %}
+<div class="grid">
+  {% for c in companies %}
+  <article class="card"><h2>{{ c.name }}</h2><p class="muted">{{ c.domain }}</p>
+    {% if c.authorized %}<a class="btn" href="/companies/{{ c.id }}/search">Scegli</a>
+    {% else %}<a class="btn secondary" href="/companies/{{ c.id }}">Manca l'autorizzazione</a>{% endif %}</article>
+  {% endfor %}
+</div>
+{% else %}
+<section class="empty"><h2>Prima serve un'azienda</h2><p><a class="btn" href="/companies/new">Aggiungi un'azienda</a></p></section>
+{% endif %}
+{% endblock %}

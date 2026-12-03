@@ -1,34 +1,31 @@
 {% set file_rows = findings | selectattr("kind", "in", file_kinds) | list %}
 {% set org_rows = findings | rejectattr("kind", "in", file_kinds) | list %}
 
-{% macro findings_table(rows) %}
-<table class="findings">
-  <tr><th>Gravit&agrave;</th><th>Tipo</th><th>Informazione</th><th>Dettaglio</th></tr>
-  {% for f in rows %}
-  <tr>
-    <td><span class="badge sev-{{ f.severity }}">{{ severity_label[f.severity] }}</span></td>
-    <td>{{ finding_kind.get(f.kind, f.kind) }}</td>
-    <td>{% if f.url %}<a href="{{ f.url }}" target="_blank" rel="noopener noreferrer">{{ f.title }}</a>{% else %}{{ f.title }}{% endif %}</td>
-    <td class="muted">{{ f.detail }}</td>
-  </tr>
-  {% endfor %}
-</table>
+{% macro finding_cards(rows) %}
+{% for level in ["high", "medium", "low", "info"] %}{% for f in rows if f.severity == level %}
+<article class="card finding">
+  <div class="row"><span class="badge sev-{{ f.severity }}">{{ severity_label[f.severity] }}</span>
+    <span class="muted">{{ finding_kind.get(f.kind, f.kind) }}</span></div>
+  <h4>{% if f.url %}<a href="{{ f.url }}" target="_blank" rel="noopener noreferrer">{{ f.title }}</a>{% else %}{{ f.title }}{% endif %}</h4>
+  {% if f.detail %}<p class="muted">{{ f.detail }}</p>{% endif %}
+  {% if f.severity != "info" and advice.get(f.kind) %}<p><strong>Cosa fare:</strong> {{ advice[f.kind] }}</p>{% endif %}
+</article>
+{% endfor %}{% endfor %}
 {% endmacro %}
 
-{% if file_rows %}
-<div class="job-cat" data-cat="file">
-  <h3>File e metadati ({{ file_rows|length }})</h3>
-  <p class="muted">Cosa trapela dai file pubblicati: autori di documenti, metadati delle immagini, file esposti,
-    segreti nel codice.</p>
-  {{ findings_table(file_rows) }}
-</div>
+{% if org_rows %}
+<section class="job-cat" data-cat="org">
+  <h2>Altre informazioni sull'organizzazione e punti deboli ({{ org_rows|length }})</h2>
+  <p class="muted">Cosa un malintenzionato può ricavare oltre ai nomi. La gravità indica quanto l'informazione aiuta un attacco.</p>
+  {{ finding_cards(org_rows) }}
+</section>
 {% endif %}
 
-{% if org_rows %}
-<div class="job-cat" data-cat="org">
-  <h3>Altre informazioni sull'organizzazione ({{ org_rows|length }})</h3>
-  <p class="muted">Cosa un attaccante pu&ograve; ricavare oltre ai nomi: posta, servizi usati, domini simili,
-    sottodomini, tecnologie. La gravit&agrave; indica quanto l'informazione aiuta un attacco (phishing, spoofing).</p>
-  {{ findings_table(org_rows) }}
-</div>
+{% if file_rows %}
+<section class="job-cat" data-cat="file">
+  <h2>File e metadati ({{ file_rows|length }})</h2>
+  <p class="muted">Cosa trapela dai file pubblicati: autori di documenti, dati nascosti nelle immagini, file esposti,
+    password nel codice.</p>
+  {{ finding_cards(file_rows) }}
+</section>
 {% endif %}
